@@ -128,6 +128,7 @@ Every mascot wears a hat, and about two in three also wear sunglasses or a monoc
   <img src="docs/images/session-states-light.png" alt="Tile states: working, running a tool, tool failed, waiting for you, turn finished, new result, idle, failed and lost; tool icons for edit, shell, read, search, web, subagent, plan, MCP and other" width="912">
 </picture>
 
+- **The frame of a Claude tile** shows how full the session's context window is: 20 segments light up clockwise from the top-left corner, so each side is a quarter of the window. Orange while the session works or waits for you, grey once it is done. Hover over a tile for the count, such as `context 211k of 1M (21%)`. Current Claude models have a 1M window: a session at 200k tokens lights 4 segments, the top side holds 250k. Codex tiles keep a plain frame for now: Codex stores its session files compressed.
 - **Click a tile** to open the session: a Claude app session opens in the app, a terminal session brings its terminal to the front. Opening a session, a new prompt in it or **Mark All as Seen** (right-click the window) turns its green or red light off. A Claude app session also counts as opened when you switch to it in the Claude app after the turn ends: the light goes off within 15 seconds. If you were already in that session when the turn ended, the light still comes on. For terminal sessions the window cannot tell whether you already read the answer.
 - **Drag** the window by the space between tiles. In **Settings → Sessions window** choose **Above all windows** or **On the desktop**, and 4, 8 or 16 tiles.
 - **Reduce motion** in macOS Accessibility settings keeps every tile in one still pose. Tiles also stop while other windows cover the whole window.
@@ -204,7 +205,7 @@ flowchart LR
 - Claude Code runs `/usage` with hooks and MCP servers turned off and no tools allowed. It answers from its own data without asking the model, so reading limits uses none of them.
 - Hooks never forward prompts, responses, commands, tool names, MCP server names, tool input or tool output.
 - Widget snapshots hold limit values, reset times and update status, with no credentials or account IDs.
-- The Sessions window keeps its tiles in `~/Library/Application Support/Limitwick/sessions.json`: session IDs, folder names, Claude app session titles, states, how the last turn ended and times. From local Claude and Codex session files it reads only IDs, folders, times, the archived flag and Claude app titles, never prompts or replies.
+- The Sessions window keeps its tiles in `~/Library/Application Support/Limitwick/sessions.json`: session IDs, folder names, Claude app session titles, states, how the last turn ended, times and context token counts. From local Claude and Codex session files it reads only IDs, folders, times, the archived flag, Claude app titles and, from the end of Claude Code transcripts, the token counts and model name of the last reply, never prompts or replies.
 
 ## Troubleshooting
 

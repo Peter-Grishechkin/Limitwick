@@ -121,6 +121,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
     var sessionsWindow: NSWindow?
     var sessionsTimer: Timer?
     var sessionsHistoryScanned: TimeInterval = 0
+    /// Claude tiles with a context read already scheduled, and the transcript each one was found in.
+    var contextReads: Set<String> = []
+    var contextFiles: [String: URL] = [:]
     var settingsWindow: NSWindow?
     var aboutWindow: NSWindow?
     var menuPopover: NSPopover?

@@ -118,6 +118,18 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String, line: UInt =
                 }
             }
         }
+        // The context frame: 5 segments per side, clockwise from the top-left corner, clear of the rounded corners, 2 pt apart.
+        let tile = CGSize(width: 100, height: 112)
+        func ends(_ index: Int) -> (CGPoint, CGPoint) { SessionFrame.segment(index, in: tile, inset: 1) }
+        check(ends(0).0 == CGPoint(x: 5, y: 1) && abs(ends(4).1.x - 95) < 0.001 && ends(4).1.y == 1, "top side runs left to right")
+        check(ends(5).0 == CGPoint(x: 99, y: 5) && abs(ends(9).1.y - 107) < 0.001 && ends(9).1.x == 99, "right side runs down")
+        check(ends(10).0 == CGPoint(x: 95, y: 111) && abs(ends(14).1.x - 5) < 0.001 && ends(14).1.y == 111, "bottom side runs right to left")
+        check(ends(15).0 == CGPoint(x: 1, y: 107) && abs(ends(19).1.y - 5) < 0.001 && ends(19).1.x == 1, "left side runs up")
+        for index in 0..<SessionContext.segmentCount where index % 5 != 4 {
+            let gap = hypot(ends(index + 1).0.x - ends(index).1.x, ends(index + 1).0.y - ends(index).1.y)
+            check(abs(gap - SessionFrame.gap) < 0.001, "segment \(index) keeps the gap")
+        }
+        check(SessionFrame.segment(0, in: tile, inset: 0.5).0 == CGPoint(x: 5, y: 0.5), "the track runs half a point further out")
         print("Session mascot tests passed")
     }
 }

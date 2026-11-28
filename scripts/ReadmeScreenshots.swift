@@ -245,10 +245,12 @@ enum Hat { static let blue = 0, green = 1, white = 2, purple = 3, yellow = 4, pi
 /// Names and titles are made up for the README.
 func demoSession(_ provider: SessionProvider, _ headwear: SessionOutfit.Headwear, _ eyewear: SessionOutfit.Eyewear, hat: Int,
                  name: String, title: String? = nil, state: SessionState, ago: TimeInterval,
-                 unseen: Bool = false, outcome: SessionOutcome? = nil) -> Session {
+                 unseen: Bool = false, outcome: SessionOutcome? = nil, context: Int? = nil) -> Session {
     let time = demoTime - ago
+    // Claude tiles carry a context in a 1M window, which lights the frame; Codex tiles have none yet and keep the plain frame.
     return Session(provider: provider, id: demoID(headwear, eyewear, hat: hat), name: name, title: title, state: state,
-                   started: time - 600, turnStarted: time, changed: time, unseen: unseen ? true : nil, outcome: outcome)
+                   started: time - 600, turnStarted: time, changed: time, unseen: unseen ? true : nil, outcome: outcome,
+                   context: context, window: context.map { _ in 1_000_000 })
 }
 
 struct DemoTile {
@@ -266,16 +268,16 @@ let loopFrames = 48
 /// and a turn fails; the rest keep their state.
 func demoTiles(at t: TimeInterval) -> [DemoTile] {
     var tiles = [
-        DemoTile(session: demoSession(.claude, .cap, .none, hat: Hat.blue, name: "auth-service", title: "Fix login redirect loop", state: .working, ago: 4 * 60)),
+        DemoTile(session: demoSession(.claude, .cap, .none, hat: Hat.blue, name: "auth-service", title: "Fix login redirect loop", state: .working, ago: 4 * 60, context: 260_000)),
         DemoTile(session: demoSession(.codex, .topHat, .sunglasses, hat: Hat.green, name: "weather-app", state: .working, ago: 2 * 60),
                  tool: SessionTool(id: "shell", kind: .shell)),
-        DemoTile(session: demoSession(.claude, .headphones, .none, hat: Hat.pink, name: "blog", state: .working, ago: 70),
+        DemoTile(session: demoSession(.claude, .headphones, .none, hat: Hat.pink, name: "blog", state: .working, ago: 70, context: 90_000),
                  tool: SessionTool(id: "edit", kind: .edit)),
-        DemoTile(session: demoSession(.claude, .crown, .monocle, hat: Hat.yellow, name: "mobile-app", title: "Plan the v3 onboarding", state: .waiting, ago: 190)),
+        DemoTile(session: demoSession(.claude, .crown, .monocle, hat: Hat.yellow, name: "mobile-app", title: "Plan the v3 onboarding", state: .waiting, ago: 190, context: 410_000)),
     ]
     // Finishes its turn at 0.48 s: a jump and a check, then it falls asleep with a green light.
     let finish = 0.48
-    var landing = demoSession(.claude, .beanie, .sunglasses, hat: Hat.purple, name: "landing-page", state: .working, ago: 6 * 60)
+    var landing = demoSession(.claude, .beanie, .sunglasses, hat: Hat.purple, name: "landing-page", state: .working, ago: 6 * 60, context: 180_000)
     if t >= finish { landing.state = .idle; landing.changed = demoTime + finish; landing.unseen = true }
     tiles.append(DemoTile(session: landing, moment: t >= finish ? SessionMoment(kind: .finished, at: demoTime + finish) : nil))
     // A tool call fails at 2.24 s: a shake and "!", then back to work.
@@ -285,7 +287,7 @@ func demoTiles(at t: TimeInterval) -> [DemoTile] {
                                : DemoTile(session: api, moment: SessionMoment(kind: .toolFailed, at: demoTime + toolError)))
     // The turn fails at 1.6 s: a shake, crossed eyes, the sunglasses fall off and a red light comes on.
     let failure = 1.6
-    var dotfiles = demoSession(.claude, .topHat, .sunglasses, hat: Hat.white, name: "dotfiles", state: .working, ago: 2 * 60)
+    var dotfiles = demoSession(.claude, .topHat, .sunglasses, hat: Hat.white, name: "dotfiles", state: .working, ago: 2 * 60, context: 640_000)
     if t >= failure { dotfiles.state = .idle; dotfiles.changed = demoTime + failure; dotfiles.unseen = true; dotfiles.outcome = .failed }
     tiles.append(DemoTile(session: dotfiles, moment: t >= failure ? SessionMoment(kind: .failed, at: demoTime + failure) : nil))
     tiles.append(DemoTile(session: demoSession(.codex, .headphones, .sunglasses, hat: Hat.blue, name: "notes", state: .idle, ago: 25 * 60)))
@@ -506,9 +508,9 @@ func renderMenuBar() {
         (tiles(0.88)[4], 0.88, true, "Turn finished", "A jump and a green check, then the mascot falls asleep."),
         (DemoTile(session: demoSession(.codex, .cap, .none, hat: Hat.yellow, name: "scraper", state: .idle, ago: 2 * 60, unseen: true)), 0, false,
          "New result", "Green light: the turn finished and you have not opened the session yet."),
-        (DemoTile(session: demoSession(.claude, .crown, .none, hat: Hat.green, name: "website", state: .idle, ago: 2 * 3600 + 600)), 0, false,
+        (DemoTile(session: demoSession(.claude, .crown, .none, hat: Hat.green, name: "website", state: .idle, ago: 2 * 3600 + 600, context: 120_000)), 0, false,
          "Idle", "One z under an hour, two under six hours, three after that."),
-        (DemoTile(session: demoSession(.claude, .topHat, .sunglasses, hat: Hat.white, name: "dotfiles", state: .idle, ago: 3 * 60, unseen: true, outcome: .failed)), 0, false,
+        (DemoTile(session: demoSession(.claude, .topHat, .sunglasses, hat: Hat.white, name: "dotfiles", state: .idle, ago: 3 * 60, unseen: true, outcome: .failed, context: 640_000)), 0, false,
          "Failed", "The error knocks the glasses off. The red light stays until you open the session."),
         (DemoTile(session: demoSession(.codex, .beanie, .none, hat: Hat.blue, name: "scripts", state: .idle, ago: 40 * 60, outcome: .lost)), 0, false,
          "Lost", "Silent for 30 minutes, or its process exited during a turn."),

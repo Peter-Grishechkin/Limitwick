@@ -318,14 +318,51 @@ private struct SessionHintView: View {
     }
 }
 
-/// Orange corner on working tiles, like the frame of a device screen.
-private struct SessionCorner: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.width * 0.6, y: 1))
-        path.addLine(to: CGPoint(x: rect.width - 1, y: 1))
-        path.addLine(to: CGPoint(x: rect.width - 1, y: rect.height * 0.55))
-        return path
+/// The tile frame as a gauge of the context window: 20 segments, 5 per side, clockwise from the top-left corner.
+/// Each side is a quarter of the window; the rounded corners break the line, so they mark 25, 50, 75 and 100 %.
+/// Lit segments are 2 pt, the rest a 1 pt track; without a known context the frame stays a plain 1 pt line.
+struct SessionFrame: View {
+    let lit: Int?
+    let on: Color
+    let track: Color
+    var body: some View {
+        if let lit = lit {
+            Canvas { context, size in
+                for index in 0..<SessionContext.segmentCount {
+                    let isOn = index < lit
+                    let ends = Self.segment(index, in: size, inset: isOn ? 1 : 0.5)
+                    var path = Path()
+                    path.move(to: ends.0); path.addLine(to: ends.1)
+                    context.stroke(path, with: .color(isOn ? on : track), lineWidth: isOn ? 2 : 1)
+                }
+            }
+            .allowsHitTesting(false)
+        } else {
+            RoundedRectangle(cornerRadius: 4).strokeBorder(track, lineWidth: 1)
+        }
+    }
+    static let gap: CGFloat = 2
+    /// The straight part of a side starts this far from the corner: the 4 pt radius and a point of air.
+    static let corner: CGFloat = 5
+    /// Where segment `index` runs, `inset` points in from the edge (the middle of the line): top left to right, right side down,
+    /// bottom right to left, left side up, the straight part of each side split into equal segments.
+    static func segment(_ index: Int, in size: CGSize, inset: CGFloat) -> (CGPoint, CGPoint) {
+        let perSide = SessionContext.segmentCount / 4, i = CGFloat(index % perSide), gaps = CGFloat(perSide - 1) * gap
+        let across = (size.width - 2 * corner - gaps) / CGFloat(perSide), down = (size.height - 2 * corner - gaps) / CGFloat(perSide)
+        switch index / perSide {
+        case 0:
+            let x = corner + i * (across + gap)
+            return (CGPoint(x: x, y: inset), CGPoint(x: x + across, y: inset))
+        case 1:
+            let y = corner + i * (down + gap)
+            return (CGPoint(x: size.width - inset, y: y), CGPoint(x: size.width - inset, y: y + down))
+        case 2:
+            let x = size.width - corner - i * (across + gap)
+            return (CGPoint(x: x, y: size.height - inset), CGPoint(x: x - across, y: size.height - inset))
+        default:
+            let y = size.height - corner - i * (down + gap)
+            return (CGPoint(x: inset, y: y), CGPoint(x: inset, y: y - down))
+        }
     }
 }
 
@@ -383,16 +420,22 @@ struct SessionTileView: View {
         .padding(.horizontal, 4)
         .frame(width: SessionGridLayout.tile.width, height: SessionGridLayout.tile.height)
         .background(SessionTileBackground(waiting: session.state == .waiting, stripes: look.stripes))
-        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(border, lineWidth: 1))
-        .overlay(session.state == .working ? SessionCorner().stroke(Color.sessionOrange, lineWidth: 2) : nil)
+        .overlay(SessionFrame(lit: look.context, on: lit, track: border))
         .overlay(alignment: .topTrailing) {
             RoundedRectangle(cornerRadius: 1.5).fill(light).frame(width: 7, height: 7).padding(6)
         }
     }
+    /// The frame, or its track when the context is known: white for a moment on click, orange while the session waits for you
+    /// (dim under lit segments, so the fill still shows), lighter under the pointer.
     private var border: Color {
         if flash { return Color(rgb: 0xE6E8EB) }
-        if session.state == .waiting { return .sessionOrange }
+        if session.state == .waiting { return look.context == nil ? .sessionOrange : Color(rgb: 0x6A3417) }
         return hovered ? Color(rgb: 0x4A4E54) : Color(rgb: 0x2A2C30)
+    }
+    /// Lit segments: orange while the session works or waits, the grey of the status line once it is done, white with the track on click.
+    private var lit: Color {
+        if flash { return Color(rgb: 0xE6E8EB) }
+        return session.state == .idle ? Color(rgb: 0x7D828A) : .sessionOrange
     }
     private var light: Color {
         switch look.light {
@@ -489,12 +532,12 @@ struct SessionGridView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(SessionGridLayout.tile.width), spacing: SessionGridLayout.gap), count: SessionGridLayout.columns),
                       alignment: .leading, spacing: SessionGridLayout.gap) {
                 ForEach(shown, id: \.key) { session in
-                    // The folder stays in the tooltip and for VoiceOver when the tile shows a title.
+                    // The folder stays in the tooltip and for VoiceOver when the tile shows a title; the tooltip also gives the context in tokens.
                     let words = [session.provider == .claude ? "Claude" : "Codex", session.name] + (session.title.map { [$0] } ?? [])
                     SessionTileButton(session: session, now: now,
                                       look: SessionLook.of(session, moment: moments[session.key], tool: running[session.key], now: now, motion: motion),
                                       motion: motion, open: open)
-                        .help(words.joined(separator: " · "))
+                        .help((words + (SessionContext.text(session).map { [$0] } ?? [])).joined(separator: " · "))
                         .accessibilityLabel((words + [SessionStore.spokenStatus(session, now: now)]).joined(separator: ", "))
                 }
                 // Empty slots keep the grid the same size, like the screen of a device.
