@@ -2,6 +2,20 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <item>
+      <title>Limitwick 2.9.0</title>
+      <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- The frame of a Claude tile in the Sessions window shows how full the session&amp;#x27;s context window is. Twenty segments light up clockwise from the top-left corner, so each side is a quarter of the window. They are orange while the session works or waits for you and grey once it is done. Hover over a tile to see the count, for example `context 211k of 1M (21%)`; VoiceOver reads the percentage. The orange corner that marked a working tile is gone: the moving mascot and the `working` caption already show that.
+- The count works like the Claude Code status line: input and cached tokens of the last reply. Replies that used a server tool such as the advisor or web search count only the model&amp;#x27;s last pass, so the gauge does not double. Limitwick reads only the token counts and the model name from the end of the Claude Code transcript, never prompts or replies.&lt;/div&gt;</description>
+      <sparkle:version>2.9.0</sparkle:version>
+      <sparkle:shortVersionString>2.9.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <pubDate>Sat, 28 Nov 2026 16:21:20 +0000</pubDate>
+      <enclosure url="https://github.com/Peter-Grishechkin/Limitwick/releases/download/v2.9.0/Limitwick-2.9.0-macOS-Apple-Silicon.zip" sparkle:edSignature="MPZ5k6YVn79ACMRn+taaqIxvHxzjWluULT/TdFGrwItHO6xX9gVXDWwleUa+9NSbW8uDHaOSiEyliv4wCtEoDw==" length="4055910" type="application/octet-stream" />
+      <link>https://github.com/Peter-Grishechkin/Limitwick/releases/tag/v2.9.0</link>
+      <sparkle:informationalUpdate>
+        <sparkle:belowVersion>2.0.0</sparkle:belowVersion>
+      </sparkle:informationalUpdate>
+    </item>
+    <item>
       <title>Limitwick 2.8.1</title>
       <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- The green or red light on a Sessions tile turns off when you switch to that session in the Claude app after the turn ends, not only when you click the tile, send a new prompt or choose Mark All as Seen. While the Sessions window is open, the light goes off within 15 seconds. Limitwick reads only when the app last focused the session (`lastFocusedAt` in the app&amp;#x27;s session file), never prompts or replies.&lt;/div&gt;</description>
       <sparkle:version>2.8.1</sparkle:version>
