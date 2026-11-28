@@ -51,6 +51,10 @@ struct Session: Codable, Equatable {
     var finished: TimeInterval? = nil
     /// How the last turn ended when it did not simply stop. Saved with the tile; files without it read as a plain stop.
     var outcome: SessionOutcome? = nil
+    /// Tokens in the context window after the last reply and the size of that window, from the transcript (Claude only for now).
+    /// Saved with the tile; files without them read as unknown, and the tile keeps a plain frame.
+    var context: Int? = nil
+    var window: Int? = nil
     var key: String { provider.rawValue + ":" + id }
 }
 
@@ -206,6 +210,17 @@ final class SessionStore {
         return changed
     }
     var hasUnseen: Bool { sessions.values.contains { $0.unseen != nil } }
+
+    /// Sets how full the context window of a tile is; returns true when it changed. The tile keeps its place and times.
+    @discardableResult
+    func setContext(_ key: String, _ fill: SessionContext.Fill) -> Bool {
+        guard var session = sessions[key], SessionContext.valid(tokens: fill.tokens, window: fill.window),
+              session.context != fill.tokens || session.window != fill.window else { return false }
+        session.context = fill.tokens
+        session.window = fill.window
+        sessions[key] = session
+        return true
+    }
     /// Claude app sessions whose unseen mark the app's focus time may clear: tile key and the app's own session ID.
     var unseenInApp: [(key: String, host: String)] {
         sessions.values.compactMap { session in
@@ -257,6 +272,7 @@ final class SessionStore {
         for var session in saved where !session.id.isEmpty && session.id.count <= 100 {
             session.name = Self.clean(session.name) ?? (session.provider == .claude ? "Claude" : "Codex")
             session.title = Self.cleanTitle(session.title)
+            if !SessionContext.valid(tokens: session.context, window: session.window) { session.context = nil; session.window = nil }
             if session.changed < booted && session.state != .idle { session.state = .idle; session.outcome = .lost }
             sessions[session.key] = session
         }
@@ -331,6 +347,8 @@ final class SessionStore {
             if updated.state == .idle && session.changed > updated.changed { updated.changed = session.changed }
             if updated != existing { sessions[session.key] = updated; changed = true }
         }
+        // The scan read every transcript of the last day, so its context is current for live tiles too.
+        for (key, fill) in found.contexts { if setContext(key, fill) { changed = true } }
         // A session you opened in the Claude app while Limitwick was closed or between checks has no new result.
         let seen = markSeen(focused: found.focused)
         return prune(now: now) || changed || seen
@@ -361,12 +379,13 @@ final class SessionStore {
             return ago < 60 ? "done · just now" : "done · \(span(ago)) ago"
         }
     }
-    /// What VoiceOver says: the playful waiting caption in plain words, and "new" for an unseen result.
+    /// What VoiceOver says: the playful waiting caption in plain words, "new" for an unseen result and how full the context is.
     static func spokenStatus(_ session: Session, now: TimeInterval) -> String {
         let waited = now - session.changed
         var words = session.state != .waiting ? status(session, now: now)
             : "needs your permission" + (waited < 60 ? "" : " · \(span(waited))")
         if session.unseen != nil { words += ", new" }
+        if let percent = SessionContext.percent(session) { words += ", context \(percent)%" }
         return words
     }
 }
@@ -423,6 +442,8 @@ struct SessionLook: Equatable {
     var shake = 0
     /// The turn failed: crossed-out eyes (Claude) or ">x" (Codex).
     var crossed = false
+    /// Lit segments of the tile frame, 1...20, from how full the context window is; nil keeps the plain frame.
+    var context: Int? = nil
 
     static let tick: TimeInterval = 0.32
     static let waitTick: TimeInterval = 0.16
@@ -527,6 +548,8 @@ struct SessionLook: Equatable {
             }
         }
         if motion, moment?.kind == .appeared, t >= 0, t < appearing { look.reveal = Double(Int(t / fastTick) + 1) / 5 }
+        // The frame shows the context in every state and stays still with Reduce Motion: it moves only when the context does.
+        look.context = SessionContext.lit(session)
         return look
     }
 
@@ -552,6 +575,12 @@ enum SessionHistory {
         var archived: Set<String> = []
         /// When the Claude app last focused each of its sessions, in seconds, by tile key.
         var focused: [String: TimeInterval] = [:]
+        /// How full the context window of each Claude session is, by tile key, from the transcript tails.
+        var contexts: [String: SessionContext.Fill] = [:]
+    }
+    static var defaultClaudeConfig: URL {
+        ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude")
     }
     /// What Limitwick reads from one Claude app session file besides its IDs.
     struct AppSession: Equatable {
@@ -615,10 +644,14 @@ enum SessionHistory {
     }
 
     // Claude Code in a terminal: one transcript per session, whose first lines hold the folder and entry point.
+    // Claude app sessions have transcripts here too: their context comes from these files, their tiles from the app's list.
     private static func transcripts(_ root: URL, now: TimeInterval, into found: inout Found) {
         for project in children(root) { for file in children(project) where file.pathExtension == "jsonl" {
             let id = file.deletingPathExtension().lastPathComponent
-            guard id.count <= 100, let changed = modified(file, now: now), let head = prefix(file, 65_536) else { continue }
+            guard id.count <= 100 else { continue }
+            // The context is in the tail, so long transcripts past the size limit below still get it.
+            if modified(file, now: now, sizeLimit: nil) != nil, let fill = SessionContext.read(file) { found.contexts["claude:" + id] = fill }
+            guard let changed = modified(file, now: now), let head = prefix(file, 65_536) else { continue }
             var cwd: String?, entry: String?
             for line in head.split(separator: UInt8(ascii: "\n")) {
                 guard let object = (try? JSONSerialization.jsonObject(with: Data(line))) as? [String: Any] else { continue }
@@ -651,10 +684,10 @@ enum SessionHistory {
     private static func children(_ url: URL) -> [URL] {
         (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey], options: [.skipsHiddenFiles])) ?? []
     }
-    /// Modification time when the file changed within 24 hours and is a sane size.
-    private static func modified(_ url: URL, now: TimeInterval) -> TimeInterval? {
+    /// Modification time when the file changed within 24 hours and is a sane size (any size without a limit).
+    private static func modified(_ url: URL, now: TimeInterval, sizeLimit: Int? = 8_000_000) -> TimeInterval? {
         guard let values = try? url.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]), let date = values.contentModificationDate,
-              now - date.timeIntervalSince1970 < SessionStore.retention, (values.fileSize ?? 0) < 8_000_000 else { return nil }
+              now - date.timeIntervalSince1970 < SessionStore.retention, (values.fileSize ?? 0) < (sizeLimit ?? Int.max) else { return nil }
         return date.timeIntervalSince1970
     }
     private static func prefix(_ url: URL, _ limit: Int) -> Data? {
@@ -665,5 +698,110 @@ enum SessionHistory {
     private static func folder(_ path: Any?) -> String? {
         guard let path = path as? String, path.hasPrefix("/") else { return nil }
         return SessionStore.clean((path as NSString).lastPathComponent)
+    }
+}
+
+/// How full the context window of a Claude Code session is, read from the tail of its transcript.
+/// Reads only the token counts and the model name of the last reply, never prompts or replies.
+/// Codex keeps its sessions zstd-compressed, which macOS cannot read without an extra library, so Codex tiles have no gauge yet.
+enum SessionContext {
+    struct Fill: Equatable {
+        var tokens: Int
+        var window: Int
+    }
+    /// The tile frame: 5 segments per side, 5 % of the window each.
+    static let segmentCount = 20
+    /// Hook events after which the transcript may hold a new reply; a new prompt shows the context the session resumes with.
+    static let events: Set<String> = ["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "StopFailure"]
+    /// Bytes read from the end of a transcript: a small read first, a larger one when a long tool result follows the last reply.
+    static let tails = [65_536, 524_288]
+
+    static func valid(tokens: Int?, window: Int?) -> Bool {
+        guard let tokens = tokens, let window = window else { return false }
+        return (1...50_000_000).contains(tokens) && (1...50_000_000).contains(window)
+    }
+    /// Lit segments: any context lights one, a full window or more all 20. Integer division keeps 25 % at exactly 5.
+    static func lit(_ session: Session) -> Int? {
+        guard valid(tokens: session.context, window: session.window), let tokens = session.context, let window = session.window else { return nil }
+        return min(segmentCount, (tokens * segmentCount + window - 1) / window)
+    }
+    static func percent(_ session: Session) -> Int? {
+        guard valid(tokens: session.context, window: session.window), let tokens = session.context, let window = session.window else { return nil }
+        return Int((Double(tokens) * 100 / Double(window)).rounded())
+    }
+    /// "context 211k of 1M (21%)" for the tooltip; nil while unknown.
+    static func text(_ session: Session) -> String? {
+        guard let percent = percent(session), let tokens = session.context, let window = session.window else { return nil }
+        return "context \(short(tokens)) of \(short(window)) (\(percent)%)"
+    }
+    static func short(_ tokens: Int) -> String {
+        if tokens >= 1_000_000 {
+            let millions = Double(tokens) / 1_000_000
+            return millions == millions.rounded() ? "\(Int(millions))M" : String(format: "%.1fM", millions)
+        }
+        return tokens >= 1000 ? "\(Int((Double(tokens) / 1000).rounded()))k" : "\(tokens)"
+    }
+
+    /// The last reply of the main conversation in a transcript tail, counted as the Claude Code status line does:
+    /// input, cache-write and cache-read tokens, without the output. `partial` drops the first line, which a tail read cuts.
+    static func last(in data: Data, partial: Bool) -> (tokens: Int, model: String?)? {
+        var lines = data.split(separator: UInt8(ascii: "\n"))
+        if partial, !lines.isEmpty { lines.removeFirst() }
+        let mark = Data("\"usage\"".utf8)
+        for line in lines.reversed() where line.range(of: mark) != nil {
+            guard let object = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], object["type"] as? String == "assistant",
+                  object["isSidechain"] as? Bool != true, let message = object["message"] as? [String: Any],
+                  let usage = message["usage"] as? [String: Any] else { continue }
+            let model = message["model"] as? String
+            // Placeholders for API errors carry no real usage.
+            if model == "<synthetic>" { continue }
+            // With a server tool (the advisor, web search) one reply takes several passes and the top-level usage adds them up.
+            // The last pass of the model itself is what stays in the context; advisor passes are the advisor's own context.
+            let passes = (usage["iterations"] as? [[String: Any]] ?? []).filter { $0["type"] as? String == "message" }
+            let source = passes.last ?? usage
+            let tokens = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]
+                .reduce(0) { $0 + ((source[$1] as? NSNumber)?.intValue ?? 0) }
+            if tokens > 0 { return (tokens, model) }
+        }
+        return nil
+    }
+
+    /// Neither the transcript nor the hooks give the window size, so it comes from the model:
+    /// 200K for older models, 1M for current ones, and 1M whenever a reply already holds more than 200K.
+    // shortcut: window from a fixed model table; revisit when Claude Code tells hooks or transcripts the window size, or a new 200K model ships.
+    static func window(model: String?, tokens: Int) -> Int {
+        guard let model = model, tokens <= 200_000 else { return 1_000_000 }
+        let base = model.replacingOccurrences(of: "-[0-9]{8}$", with: "", options: .regularExpression)
+        let small = base.hasPrefix("claude-3")
+            || ["claude-opus-4", "claude-sonnet-4", "claude-opus-4-1", "claude-opus-4-5", "claude-sonnet-4-5", "claude-haiku-4-5"].contains(base)
+        return small ? 200_000 : 1_000_000
+    }
+
+    /// Reads the tail of one transcript; nil when it has no reply yet or cannot be read.
+    static func read(_ file: URL) -> Fill? {
+        guard (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        guard let size = try? handle.seekToEnd() else { return nil }
+        for limit in tails {
+            let start = size > UInt64(limit) ? size - UInt64(limit) : 0
+            guard (try? handle.seek(toOffset: start)) != nil, let data = try? handle.read(upToCount: limit) else { return nil }
+            if let last = last(in: data, partial: start > 0) {
+                return Fill(tokens: last.tokens, window: window(model: last.model, tokens: last.tokens))
+            }
+            if start == 0 { break }
+        }
+        return nil
+    }
+
+    /// The transcript of a Claude Code session: projects/<folder>/<session ID>.jsonl in the Claude config folder.
+    static func transcript(id: String, claudeConfig: URL = SessionHistory.defaultClaudeConfig) -> URL? {
+        guard SessionStore.matches(id, "[A-Za-z0-9_-]{1,100}") else { return nil }
+        let projects = claudeConfig.appendingPathComponent("projects")
+        for project in (try? FileManager.default.contentsOfDirectory(at: projects, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [] {
+            let file = project.appendingPathComponent(id + ".jsonl")
+            if (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true { return file }
+        }
+        return nil
     }
 }

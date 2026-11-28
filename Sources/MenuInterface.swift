@@ -218,11 +218,42 @@ extension AppDelegate {
     }
     func sessionEvent(_ event: SessionEvent) {
         if sessionStore.apply(event) { sessionStore.save(); syncSessions() }
+        if event.provider == .claude, SessionContext.events.contains(event.event) {
+            scheduleContextRead(id: event.session, again: event.event == "Stop" || event.event == "StopFailure")
+        }
         // The Claude app names a session after its first turn and may rename it later: reread the title when a turn starts or ends.
         let key = "claude:" + event.session
         guard event.provider == .claude, event.event == "UserPromptSubmit" || event.event == "Stop",
               let host = sessionStore.sessions[key]?.host else { return }
         readSessionTitle(key: key, host: host, retries: event.event == "Stop" ? 2 : 0)
+    }
+    /// Rereads how full the context of a Claude session is a second after its hook event, once per burst of events:
+    /// the reply the event follows is in the transcript by then. The end of a turn gets one more read, in case the reply lands late.
+    private func scheduleContextRead(id: String, again: Bool) {
+        let key = "claude:" + id
+        guard sessionStore.sessions[key] != nil else { return }
+        if contextReads.insert(key).inserted {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.contextReads.remove(key)
+                self?.readContext(id: id)
+            }
+        }
+        if again { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.readContext(id: id) } }
+    }
+    private func readContext(id: String) {
+        let key = "claude:" + id
+        let known = contextFiles[key]
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            // The transcript stays in one project folder; look it up again only when it is gone.
+            let file = known.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } ?? SessionContext.transcript(id: id)
+            let fill = file.flatMap(SessionContext.read)
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                if let file = file { self.contextFiles[key] = file }
+                if self.contextFiles.count > 64 { self.contextFiles = self.contextFiles.filter { self.sessionStore.sessions[$0.key] != nil } }
+                if let fill = fill, self.sessionStore.setContext(key, fill) { self.sessionStore.save(); self.syncSessions() }
+            }
+        }
     }
     private func readSessionTitle(key: String, host: String, retries: Int) {
         DispatchQueue.global(qos: .utility).async { [weak self] in

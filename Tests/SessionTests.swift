@@ -470,6 +470,118 @@ import Foundation
         let combos = Set(picks.map { "\($0.0.headwear)-\($0.0.eyewear)" })
         precondition(combos.count == SessionOutfit.Headwear.allCases.count * SessionOutfit.Eyewear.allCases.count, "every outfit turns up")
         precondition(Set(picks.map { "\($0.0.headwear)-\($0.1)" }).count > 25, "headwear and colour vary independently")
+
+        try contextTests(t0: t0)
         print("Session tests passed")
+    }
+
+    /// How full the context window is: the last main reply of a transcript tail, the window by model, the lit frame segments.
+    static func contextTests(t0: TimeInterval) throws {
+        func line(_ object: [String: Any]) -> String { String(data: try! JSONSerialization.data(withJSONObject: object), encoding: .utf8)! }
+        func reply(_ model: String = "claude-opus-5-5", input: Int = 2, write: Int = 0, read: Int = 0, sidechain: Bool = false,
+                   iterations: [[String: Any]]? = nil) -> String {
+            var usage: [String: Any] = ["input_tokens": input, "cache_creation_input_tokens": write, "cache_read_input_tokens": read, "output_tokens": 625]
+            if let iterations = iterations { usage["iterations"] = iterations }
+            return line(["type": "assistant", "isSidechain": sidechain,
+                         "message": ["model": model, "usage": usage, "content": [["type": "text", "text": "not read"]]]])
+        }
+        func last(_ lines: [String], partial: Bool = false) -> SessionContext.Fill? {
+            SessionContext.last(in: Data(lines.joined(separator: "\n").utf8), partial: partial)
+                .map { SessionContext.Fill(tokens: $0.tokens, window: SessionContext.window(model: $0.model, tokens: $0.tokens)) }
+        }
+        let user = line(["type": "user", "message": ["content": "prompt"]])
+
+        // Input, cache writes and cache reads of the last reply; output does not count. One reply written twice is not added up.
+        let plain = reply(input: 2, write: 12_040, read: 141_961)
+        precondition(last([user, plain, plain, user]) == SessionContext.Fill(tokens: 154_003, window: 1_000_000))
+        // With the advisor the top level adds up both passes of the model: the last pass is the context, the advisor pass is not.
+        let advised = reply(input: 4, write: 58_057, read: 349_793, iterations: [
+            ["type": "message", "input_tokens": 2, "cache_read_input_tokens": 152_964, "cache_creation_input_tokens": 43_865, "output_tokens": 12_931],
+            ["type": "advisor_message", "input_tokens": 177_065, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0, "output_tokens": 7471],
+            ["type": "message", "input_tokens": 2, "cache_read_input_tokens": 196_829, "cache_creation_input_tokens": 14_192, "output_tokens": 1940]])
+        precondition(last([advised])?.tokens == 211_023)
+        precondition(last([reply(input: 9, iterations: [])])?.tokens == 9, "empty iterations fall back to the top level")
+        // Subagent lines, error placeholders and empty usage are skipped; a reply-less tail has no context.
+        precondition(last([plain, reply(read: 900_000, sidechain: true)])?.tokens == 154_003)
+        precondition(last([plain, reply("<synthetic>", input: 0)])?.tokens == 154_003)
+        precondition(last([plain, reply(input: 0)])?.tokens == 154_003)
+        precondition(last([user, line(["type": "assistant", "message": ["model": "claude-opus-5-5"]])]) == nil && last([]) == nil)
+        precondition(last(["{not json \"usage\"", plain])?.tokens == 154_003, "a broken line does not stop the search")
+        // A tail read cuts its first line, which is dropped even when it happens to parse.
+        precondition(last([plain, user], partial: true) == nil && last([plain, user])?.tokens == 154_003)
+
+        // The window comes from the model: 200K for older ones, 1M for current ones and for anything already past 200K.
+        let windows: [(String?, Int, Int)] = [
+            ("claude-opus-5-5", 150_000, 1_000_000), ("claude-fable-5-2", 10, 1_000_000), ("claude-sonnet-4-6", 10, 1_000_000),
+            ("claude-opus-4-6", 10, 1_000_000), ("claude-haiku-4-5-20251001", 150_000, 200_000), ("claude-haiku-4-5", 10, 200_000),
+            ("claude-sonnet-4-5-20250929", 200_000, 200_000), ("claude-sonnet-4-5-20250929", 200_001, 1_000_000),
+            ("claude-opus-4-20250514", 10, 200_000), ("claude-opus-4-1-20250805", 10, 200_000), ("claude-3-7-sonnet-20250219", 10, 200_000),
+            (nil, 10, 1_000_000)]
+        for (model, tokens, window) in windows { precondition(SessionContext.window(model: model, tokens: tokens) == window, "\(model ?? "nil") \(tokens)") }
+
+        // Lit segments round up: any context lights one, 25 % is exactly the top side, a full window or more lights all 20.
+        var tile = Session(provider: .claude, id: "ctx", name: "Limitwick", state: .working, started: t0, turnStarted: t0, changed: t0)
+        func lit(_ tokens: Int?, _ window: Int? = 1_000_000) -> Int? { var copy = tile; copy.context = tokens; copy.window = window; return SessionContext.lit(copy) }
+        precondition(lit(1) == 1 && lit(50_000) == 1 && lit(50_001) == 2 && lit(160_000) == 4 && lit(250_000) == 5 && lit(250_001) == 6)
+        precondition(lit(1_000_000) == 20 && lit(1_200_000) == 20 && lit(150_000, 200_000) == 15)
+        precondition(lit(nil) == nil && lit(0) == nil && lit(10, nil) == nil && lit(10, 0) == nil && lit(-5) == nil)
+        precondition(SessionContext.short(999) == "999" && SessionContext.short(211_023) == "211k" && SessionContext.short(475_000) == "475k")
+        precondition(SessionContext.short(1_000_000) == "1M" && SessionContext.short(1_500_000) == "1.5M" && SessionContext.short(200_000) == "200k")
+
+        // The store keeps the fill without moving the tile; the look, the tooltip and VoiceOver show it.
+        let store = SessionStore()
+        precondition(store.apply(SessionEvent(provider: .claude, session: "ctx", event: "UserPromptSubmit", time: t0, name: "Limitwick"), now: t0))
+        let fill = SessionContext.Fill(tokens: 211_023, window: 1_000_000)
+        precondition(!store.setContext("claude:missing", fill) && !store.setContext("claude:ctx", SessionContext.Fill(tokens: 0, window: 1_000_000)))
+        precondition(store.setContext("claude:ctx", fill) && !store.setContext("claude:ctx", fill))
+        tile = store.sessions["claude:ctx"]!
+        precondition(tile.context == 211_023 && tile.window == 1_000_000 && tile.changed == t0)
+        precondition(SessionLook.of(tile, moment: nil, now: t0 + 1, motion: true).context == 5)
+        precondition(SessionLook.of(tile, moment: nil, now: t0 + 1, motion: false).context == 5, "Reduce Motion keeps the gauge")
+        precondition(SessionContext.text(tile) == "context 211k of 1M (21%)")
+        precondition(SessionStore.spokenStatus(tile, now: t0 + 30) == "working · <1m, context 21%")
+        var unknown = tile; unknown.context = nil
+        precondition(SessionContext.text(unknown) == nil && SessionStore.spokenStatus(unknown, now: t0 + 30) == "working · <1m")
+        precondition(SessionLook.of(unknown, moment: nil, now: t0 + 1, motion: true).context == nil)
+
+        // Saved with the tile; a broken saved value reads as unknown.
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("context-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let saved = SessionStore(file: root.appendingPathComponent("sessions.json"))
+        saved.apply(SessionEvent(provider: .claude, session: "ctx", event: "UserPromptSubmit", time: t0, name: "Limitwick"), now: t0)
+        saved.setContext("claude:ctx", fill)
+        saved.save()
+        let reread = SessionStore(file: saved.file)
+        reread.load(now: t0 + 5, booted: 0, alive: { _ in true })
+        precondition(reread.sessions["claude:ctx"]?.context == 211_023 && reread.sessions["claude:ctx"]?.window == 1_000_000)
+        var broken = reread.sessions["claude:ctx"]!; broken.window = 0
+        try JSONEncoder().encode([broken]).write(to: saved.file!)
+        reread.load(now: t0 + 5, booted: 0, alive: { _ in true })
+        precondition(reread.sessions["claude:ctx"]?.context == nil && reread.sessions["claude:ctx"]?.window == nil)
+
+        // Reading a transcript file: a small tail first, a larger one when a long tool result follows the last reply.
+        let claude = root.appendingPathComponent("claude"), project = claude.appendingPathComponent("projects/-Users-me-Limitwick")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let session = "11111111-2222-3333-4444-555555555555"
+        let transcript = project.appendingPathComponent(session + ".jsonl")
+        let head = line(["type": "user", "cwd": "/Users/me/Limitwick", "entrypoint": "cli", "message": ["content": "prompt"]])
+        let toolResult = line(["type": "user", "message": ["content": String(repeating: "x", count: 100_000)]])
+        try ([head, reply(read: 400_000), toolResult].joined(separator: "\n") + "\n").write(to: transcript, atomically: true, encoding: .utf8)
+        precondition(SessionContext.read(transcript) == SessionContext.Fill(tokens: 400_002, window: 1_000_000))
+        let empty = project.appendingPathComponent("empty.jsonl")
+        try (head + "\n").write(to: empty, atomically: true, encoding: .utf8)
+        precondition(SessionContext.read(empty) == nil && SessionContext.read(project) == nil && SessionContext.read(root.appendingPathComponent("none")) == nil)
+        // Found by session ID in any project folder; IDs that could leave the folder are refused.
+        precondition(SessionContext.transcript(id: session, claudeConfig: claude)?.resolvingSymlinksInPath().path == transcript.resolvingSymlinksInPath().path)
+        precondition(SessionContext.transcript(id: "missing", claudeConfig: claude) == nil)
+        precondition(SessionContext.transcript(id: "../" + session, claudeConfig: claude) == nil && SessionContext.transcript(id: "", claudeConfig: claude) == nil)
+
+        // The history scan reads the context of every recent transcript and merge puts it on the tiles, live ones too.
+        let found = SessionHistory.scan(now: Date().timeIntervalSince1970, home: root.appendingPathComponent("home"), claudeConfig: claude,
+                                        codexHome: root.appendingPathComponent("codex"))
+        precondition(found.contexts["claude:" + session] == SessionContext.Fill(tokens: 400_002, window: 1_000_000) && found.contexts["claude:empty"] == nil)
+        let merged = SessionStore()
+        merged.apply(SessionEvent(provider: .claude, session: session, event: "UserPromptSubmit", time: Date().timeIntervalSince1970, name: "Limitwick"))
+        precondition(merged.merge(found) && merged.sessions["claude:" + session]?.context == 400_002 && merged.sessions["claude:" + session]?.state == .working)
     }
 }
