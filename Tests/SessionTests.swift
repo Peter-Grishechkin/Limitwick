@@ -6,9 +6,9 @@ import Foundation
         let id = "aa787cb0-d859-4a06-aeb1-ce873dbd2ea9"
         func event(_ name: String, _ session: String = id, at offset: TimeInterval, provider: SessionProvider = .claude,
                    folder: String? = nil, app: String? = nil, entry: String? = nil, pid: Int32? = nil, host: String? = nil,
-                   tool: String? = nil, category: String? = nil) -> SessionEvent {
+                   tool: String? = nil, category: String? = nil, agent: String? = nil, agents: [String]? = nil) -> SessionEvent {
             SessionEvent(provider: provider, session: session, event: name, time: t0 + offset, name: folder, app: app, entry: entry, pid: pid,
-                         host: host, tool: tool, category: category)
+                         host: host, tool: tool, category: category, agent: agent, agents: agents)
         }
 
         // Only real work creates a tile: a lone Stop, SessionEnd or notification for an unknown session does not.
@@ -154,9 +154,17 @@ import Foundation
         }
         precondition(appEvent("UserPromptSubmit", "early", at: 0), "without the parent's tile nothing is hidden")
         precondition(appEvent("UserPromptSubmit", "parent", at: 1) && appEvent("PreToolUse", "parent", at: 2))
-        for name in ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"] {
-            precondition(!appEvent(name, "nested", at: 3) && family.sessions["claude:nested"] == nil, name)
+        // Its parent's tile counts it while its turn runs.
+        for (name, changed, count) in [("SessionEnd", false, nil), ("UserPromptSubmit", true, 1), ("PreToolUse", false, 1), ("PostToolUse", false, 1), ("Stop", true, nil),
+                                       ("SessionEnd", false, nil), ("UserPromptSubmit", true, 1), ("SessionEnd", true, nil)] as [(String, Bool, Int?)] {
+            precondition(appEvent(name, "nested", at: 3) == changed && family.sessions["claude:nested"] == nil, name)
+            precondition(family.agents == (count.map { ["claude:parent": $0] } ?? [:]), "\(name) \(family.agents)")
         }
+        precondition(appEvent("UserPromptSubmit", "nested", at: 3))
+        family.apply(event("Stop", "nested", at: 3, entry: "claude-desktop", host: "local_p", agents: ["a1"]), now: t0 + 3)
+        precondition(family.agents == ["claude:parent": 1], "a nested run whose subagent still works stays counted")
+        family.apply(event("Stop", "nested", at: 3, entry: "claude-desktop", host: "local_p", agents: []), now: t0 + 3)
+        precondition(family.agents.isEmpty)
         precondition(family.sessions["claude:parent"]?.state == .working, "a nested run does not touch its parent")
         precondition(appEvent("UserPromptSubmit", "terminal", at: 4, entry: "cli"), "only the Claude app's entry point is inherited with its ID")
         precondition(appEvent("UserPromptSubmit", "fresh", at: 5, host: "local_unwritten"), "a session the app has not written yet gets its tile")
@@ -166,6 +174,35 @@ import Foundation
         precondition(!family.merge(families, now: t0 + 8) && family.sessions["claude:early"] != nil)
         precondition(appEvent("Stop", "early", at: 9) && family.merge(families, now: t0 + 10) && !family.merge(families, now: t0 + 10))
         precondition(Set(family.sessions.keys) == ["claude:parent", "claude:terminal", "claude:fresh", "claude:renewed"], "\(family.sessions.keys)")
+
+        // Subagents, as Claude Code 2.1.318 reports them: the parent's session ID and their own agent ID. One in the background outlives the turn.
+        let crew = SessionStore(), boss = "claude:\(id)"
+        crew.apply(event("UserPromptSubmit", at: 0, pid: 7), now: t0)
+        crew.apply(event("PreToolUse", at: 2, tool: "t1", category: "agent"), now: t0 + 2)
+        precondition(crew.agents.isEmpty && crew.apply(event("SubagentStart", at: 2, agent: "a1"), now: t0 + 2) && crew.agents == [boss: 1])
+        precondition(crew.apply(event("PreToolUse", at: 3, tool: "t2", category: "shell", agent: "a1"), now: t0 + 3) && crew.agents == [boss: 1])
+        precondition(crew.apply(event("SubagentStop", at: 8, agent: "a1"), now: t0 + 8) && crew.agents.isEmpty)
+        precondition(!crew.apply(event("SubagentStop", at: 8, agent: "a1"), now: t0 + 8), "a second end changes nothing")
+        crew.apply(event("PostToolUse", at: 9.42, tool: "t3"), now: t0 + 9.5)
+        precondition(crew.apply(event("SubagentStart", at: 9.41, agent: "a2"), now: t0 + 9.5) && crew.agents == [boss: 1], "a start just older than the last event still counts")
+        precondition(crew.sessions[boss]?.changed == t0 + 9.42, "a start does not move the tile in time")
+        crew.apply(event("SubagentStart", at: 9.5, agent: "gone"), now: t0 + 9.5)
+        precondition(crew.apply(event("Stop", at: 10, agents: ["a2"]), now: t0 + 10) && crew.agents == [boss: 1], "the end of a turn drops a subagent that no longer runs")
+        precondition(crew.sessions[boss]?.state == .idle && crew.sessions[boss]?.unseen == true)
+        crew.apply(event("PreToolUse", at: 11, tool: "t4", category: "shell", agent: "late"), now: t0 + 11)
+        precondition(crew.agents == [boss: 2], "a subagent that started before Limitwick counts from its next event")
+        crew.apply(event("Stop", at: 12), now: t0 + 12)
+        precondition(crew.agents == [boss: 2], "without the list, as in older Claude Code, the end of a turn keeps them")
+        precondition(!crew.apply(event("SubagentStart", at: 13, agent: "../x"), now: t0 + 13) && crew.agents == [boss: 2])
+        precondition(!crew.apply(event("SubagentStart", "unknown", at: 13, agent: "a9"), now: t0 + 13) && crew.sessions.count == 1, "a subagent alone makes no tile")
+        // Silence, the end of the session and the exit of its process end them too, also on a finished tile.
+        crew.apply(event("PostToolUse", at: 1000, tool: "t4", agent: "late"), now: t0 + 1000)
+        crew.apply(event("Stop", at: 1001), now: t0 + 1001)
+        precondition(crew.tick(now: t0 + 1900, alive: { _ in true }) && crew.agents == [boss: 1], "a2 was silent for 30 minutes")
+        precondition(crew.apply(event("SessionEnd", at: 1901), now: t0 + 1901) && crew.agents.isEmpty && crew.sessions[boss]?.state == .idle)
+        crew.apply(event("SubagentStart", at: 1902, agent: "a3"), now: t0 + 1902)
+        precondition(crew.agents == [boss: 1] && crew.tick(now: t0 + 1903, alive: { _ in false }) && crew.agents.isEmpty)
+        precondition(SessionStore.agentsText(0) == nil && SessionStore.agentsText(1) == "1 agent running" && SessionStore.agentsText(12) == "12 agents running")
 
         // Reading history from disk: Claude app list, terminal transcripts, Codex sessions; probe, archived and subagent threads skipped.
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("history-\(UUID().uuidString)")

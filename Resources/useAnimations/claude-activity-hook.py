@@ -20,6 +20,16 @@ def category(name):
         return 'other'
     return 'mcp' if name.startswith('mcp__') else CATEGORIES.get(name, 'other')
 
+AGENT = r'[A-Za-z0-9_-]{1,64}'
+
+def running_agents(data):
+    """IDs of the subagents that keep running after a turn; nothing else about background tasks leaves the hook."""
+    tasks = data.get('background_tasks')
+    if not isinstance(tasks, list):
+        return None
+    ids = [task.get('id') for task in tasks if isinstance(task, dict) and task.get('type') == 'subagent']
+    return [i for i in ids if isinstance(i, str) and re.fullmatch(AGENT, i)][:32]
+
 def session_details(data):
     """Project folder name and launch details for the Sessions window; never a full path."""
     details = {}
@@ -45,13 +55,22 @@ try:
     session = data.get('session_id')
     if event == 'Notification':
         event = NOTIFICATIONS.get(data.get('notification_type'), event)
-    if event in ('UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'Idle', 'Permission') and isinstance(session, str) and 0 < len(session) <= 100:
+    if event in ('UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'Idle', 'Permission',
+                 'SubagentStart', 'SubagentStop') and isinstance(session, str) and 0 < len(session) <= 100:
         tool = data.get('tool_use_id', '')
         if not isinstance(tool, str) or len(tool) > 200:
             tool = ''
         message = {'event': event, 'session': session, 'tool': tool, 'time': time.time(), **session_details(data)}
         if event == 'PreToolUse':
             message['category'] = category(data.get('tool_name'))
+        # Subagents send their parent's session ID and their own agent ID.
+        agent = data.get('agent_id')
+        if isinstance(agent, str) and re.fullmatch(AGENT, agent):
+            message['agent'] = agent
+        if event == 'Stop':
+            agents = running_agents(data)
+            if agents is not None:
+                message['agents'] = agents
         payload = json.dumps(message)
         base = os.path.expanduser('~/Library/Caches/Limitwick/ClaudeActivity')
         for directory in glob.glob(os.path.join(base, 'listener-*')):

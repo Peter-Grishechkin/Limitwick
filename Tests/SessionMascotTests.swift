@@ -43,6 +43,11 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String, line: UInt =
         // The z's of a long sleep in the frame's points (SessionHintView draws them 4 × 4 of 2 pt).
         let zeds = SessionMascot.zeds.map { CGRect(x: $0.x, y: $0.y, width: 8, height: 8) }
 
+        // The badge in the mascot frame's points: 6 pt from the tile's corner, a 10 pt icon, a 2 pt gap and 6.2 pt per digit.
+        // The frame is centred across the tile and starts about a point below its top.
+        let badge = CGRect(x: 6 - (SessionGridLayout.tile.width - SessionMascot.frame.width) / 2, y: 5, width: 18.2, height: 10)
+        let wideBadge = CGRect(x: badge.minX, y: badge.minY, width: badge.width + 6.2, height: badge.height)
+
         // Claude and Codex start on one line: Claude's head (row 4) and the Codex bump (row 2), and their caps.
         for lift in 0...1 {
             check(SessionMascot.y(row: 4, lift: lift, provider: .claude) == SessionMascot.y(row: 2, lift: lift, provider: .codex), "heads on one line")
@@ -68,6 +73,11 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String, line: UInt =
                                 let top = SessionMascot.y(row: y, lift: look.lift, provider: provider)
                                 check(top >= 0 && top + 4 <= SessionMascot.frame.height, "\(what): row \(y) inside the frame")
                                 if look.lift <= 1 { check(top >= 8, "\(what): row \(y) keeps off the top edge") }
+                                // The agents badge in the top-left corner: one digit clears every pose, two digits all but the jump.
+                                for (x, mark) in row.enumerated() where mark != "." {
+                                    let pixel = CGRect(x: CGFloat(x) * 4, y: top, width: 4, height: 4)
+                                    check(!pixel.intersects(look.lift <= 1 ? wideBadge : badge), "\(what): pixel \(x),\(y) under the agents badge")
+                                }
                             }
                             let up = lookUp ? 1 : 0
                             if look.crossed {

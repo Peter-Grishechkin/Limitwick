@@ -220,6 +220,8 @@ final class ClaudeActivityMonitor {
             let name: String?; let app: String?; let entry: String?; let pid: Int32?; let host: String?
             /// Kind of tool on PreToolUse; hook copies from before 2026-11-11 do not send it.
             let category: String?
+            /// Subagent the event comes from, and on Stop the subagents that still run; hook copies from before 2026-11-30 send neither.
+            let agent: String?; let agents: [String]?
         }
         var events: [Event] = []
         for url in files where url.lastPathComponent.hasPrefix("event-") {
@@ -230,7 +232,7 @@ final class ClaudeActivityMonitor {
         for event in events.sorted(by: { $0.time < $1.time }) {
             onEvent?(SessionEvent(provider: .claude, session: event.session, event: event.event, time: event.time,
                                   name: event.name, app: event.app, entry: event.entry, pid: event.pid, host: event.host,
-                                  tool: event.tool, category: event.category))
+                                  tool: event.tool, category: event.category, agent: event.agent, agents: event.agents))
             if let prior = sessions[event.session], prior.timestamp > event.time { continue }
             switch event.event {
             case "UserPromptSubmit": sessions[event.session] = Session(tools: [], timestamp: event.time); completedUntil = 0
