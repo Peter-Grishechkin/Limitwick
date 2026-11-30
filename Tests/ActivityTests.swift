@@ -17,6 +17,36 @@ import Lottie
         let single = ActivityBarLayout(codex: false, claude: true, codexActive: true, claudeActive: false)
         precondition(single.width == 34 && single.codexIcon == nil && single.claudeIcon == nil)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        // Listener folders of dead processes and of other programs go with their events; a running copy's folder stays.
+        let ended = Process(); ended.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try ended.run(); ended.waitUntilExit()
+        let dead = ended.processIdentifier
+        precondition(runsLimitwick(getpid(), executable: "activity-tests") && !runsLimitwick(getpid()) && !runsLimitwick(1) && !runsLimitwick(dead))
+        func fill(_ base: URL) throws {
+            for name in ["listener-\(dead)", "listener-1", "listener-\(getpid())", "listener-x", "other-\(dead)"] {
+                let folder = base.appendingPathComponent(name)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                try "{}".write(to: folder.appendingPathComponent("event-1"), atomically: true, encoding: .utf8)
+            }
+        }
+        func left(_ base: URL) -> Set<String> { Set((try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? []) }
+        let kept: Set = ["listener-\(getpid())", "listener-x", "other-\(dead)"]
+        let stale = root.appendingPathComponent("stale")
+        try fill(stale)
+        removeStaleListeners(in: stale, running: { $0 == 1 })
+        precondition(left(stale) == kept.union(["listener-1"]), "the folder of another running copy stays")
+        removeStaleListeners(in: stale)
+        precondition(left(stale) == kept, "\(left(stale))")
+        removeStaleListeners(in: root.appendingPathComponent("missing"))
+        // Both monitors clean their folder when they start, in the background.
+        let codexStale = root.appendingPathComponent("stale-codex"), claudeStale = root.appendingPathComponent("stale-claude")
+        try fill(codexStale); try fill(claudeStale)
+        let codexCleaner = ActivityMonitor(base: codexStale), claudeCleaner = ClaudeActivityMonitor(base: claudeStale)
+        codexCleaner.start(); claudeCleaner.start()
+        let deadline = Date().addingTimeInterval(5)
+        while left(codexStale) != kept || left(claudeStale) != kept, Date() < deadline { usleep(20_000) }
+        precondition(left(codexStale) == kept && left(claudeStale) == kept, "\(left(codexStale)) \(left(claudeStale))")
+        codexCleaner.stop(); claudeCleaner.stop()
         let base = root.appendingPathComponent("listeners")
         let home = root.appendingPathComponent("home")
         try FileManager.default.createDirectory(at: home.appendingPathComponent("thread-writer-locks"), withIntermediateDirectories: true)
