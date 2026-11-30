@@ -149,6 +149,17 @@ import Lottie
         try JSONSerialization.data(withJSONObject: kind).write(to: claudeDir.appendingPathComponent("event-\(seq)"))
         claude.poll(now: now + Double(seq) / 100)
         precondition(claudeForwarded.last?.tool == "toolu_2" && claudeForwarded.last?.category == "shell")
+        precondition(claudeForwarded.last?.agent == nil && claudeForwarded.last?.agents == nil)
+        // Subagents reach the Sessions window; their start and end do not touch the menu bar indicator.
+        try claudeSend("Stop", "one"); claude.poll(now: now + 10); precondition(claudeShown == nil)
+        for (event, extra) in [("SubagentStart", ["agent": "a1"]), ("SubagentStop", ["agent": "a1"]), ("Stop", ["agents": ["a2"]])] as [(String, [String: Any])] {
+            seq += 1
+            let payload: [String: Any] = ["event": event, "session": "one", "tool": "", "time": now + 10 + Double(seq) / 100]
+            try JSONSerialization.data(withJSONObject: payload.merging(extra) { $1 }).write(to: claudeDir.appendingPathComponent("event-\(seq)"))
+            claude.poll(now: now + 10 + Double(seq) / 100)
+            precondition(claudeForwarded.last?.event == event && claudeShown == nil, event)
+            precondition(claudeForwarded.last?.agent == extra["agent"] as? String && claudeForwarded.last?.agents == extra["agents"] as? [String], event)
+        }
         let config = root.appendingPathComponent("claude-config"); try FileManager.default.createDirectory(at: config, withIntermediateDirectories: true)
         precondition(!ClaudeActivityMonitor.hooksInstalled(config: config))
         try #"{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"/usr/bin/python3 /Applications/CodexBar.app/Contents/Resources/useAnimations/claude-activity-hook.py"}]}]}}"#.write(to: config.appendingPathComponent("settings.json"), atomically: true, encoding: .utf8)

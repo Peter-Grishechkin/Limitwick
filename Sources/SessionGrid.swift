@@ -287,6 +287,17 @@ struct SessionMascotView: View {
     }
 }
 
+private extension GraphicsContext {
+    /// A pixel icon, 2 pt per pixel.
+    func sprite(_ rows: [String], at x: CGFloat, _ y: CGFloat, _ color: Color) {
+        for (dy, row) in rows.enumerated() {
+            for (dx, mark) in row.enumerated() where mark != "." {
+                fill(Path(CGRect(x: x + CGFloat(dx) * 2, y: y + CGFloat(dy) * 2, width: 2, height: 2)), with: .color(color))
+            }
+        }
+    }
+}
+
 /// Beside the mascot's head: the running tool, "!" after a tool error, a check right after a turn, z's while asleep, "?" when it went silent.
 /// Drawn in the mascot frame's points, right of the head and below the corner light (SessionMascot.slot and .zeds).
 private struct SessionHintView: View {
@@ -294,25 +305,33 @@ private struct SessionHintView: View {
     var body: some View {
         let slot = SessionMascot.slot
         Canvas { context, _ in
-            func sprite(_ rows: [String], at x: CGFloat, _ y: CGFloat, _ color: Color) {
-                for (dy, row) in rows.enumerated() {
-                    for (dx, mark) in row.enumerated() where mark != "." {
-                        context.fill(Path(CGRect(x: x + CGFloat(dx) * 2, y: y + CGFloat(dy) * 2, width: 2, height: 2)), with: .color(color))
-                    }
-                }
-            }
             switch hint {
             case .none: break
-            case .check: sprite(SessionMascot.check, at: slot.x, slot.y, .sessionGreen)
-            case .tool(let kind): sprite(SessionMascot.tools[kind] ?? [], at: slot.x, slot.y, Color(rgb: 0xB4B9C0))
-            case .alert: sprite(SessionMascot.alert, at: slot.x, slot.y, .sessionRed)
-            case .question: sprite(SessionMascot.question, at: slot.x, slot.y, Color(rgb: 0x5D6269))
+            case .check: context.sprite(SessionMascot.check, at: slot.x, slot.y, .sessionGreen)
+            case .tool(let kind): context.sprite(SessionMascot.tools[kind] ?? [], at: slot.x, slot.y, Color(rgb: 0xB4B9C0))
+            case .alert: context.sprite(SessionMascot.alert, at: slot.x, slot.y, .sessionRed)
+            case .question: context.sprite(SessionMascot.question, at: slot.x, slot.y, Color(rgb: 0x5D6269))
             case .sleep(let depth):
                 // One z under an hour, two under six hours, three after that.
-                for spot in SessionMascot.zeds.prefix(depth) { sprite(SessionMascot.zed, at: spot.x, spot.y, Color(rgb: 0x5D6269)) }
+                for spot in SessionMascot.zeds.prefix(depth) { context.sprite(SessionMascot.zed, at: spot.x, spot.y, Color(rgb: 0x5D6269)) }
             }
         }
         .frame(width: 80, height: 40)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// In the top-left corner: how many subagents and nested runs work for the session, also after its own turn is done.
+private struct SessionAgentsView: View {
+    let count: Int
+    var body: some View {
+        HStack(spacing: 2) {
+            Canvas { context, _ in context.sprite(SessionMascot.tools[.agent] ?? [], at: 0, 0, .sessionOrange) }
+                .frame(width: 10, height: 10)
+            Text("\(count)").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(.sessionOrange)
+        }
+        .frame(height: 10)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -394,6 +413,7 @@ struct SessionTileView: View {
     let session: Session
     let now: TimeInterval
     var look = SessionLook()
+    var agents = 0
     var hovered = false
     var lookUp = false
     var flash = false
@@ -424,6 +444,9 @@ struct SessionTileView: View {
         .overlay(alignment: .topTrailing) {
             RoundedRectangle(cornerRadius: 1.5).fill(light).frame(width: 7, height: 7).padding(6)
         }
+        .overlay(alignment: .topLeading) {
+            if agents > 0 { SessionAgentsView(count: agents).padding(6) }
+        }
     }
     /// The frame, or its track when the context is known: white for a moment on click, orange while the session waits for you
     /// (dim under lit segments, so the fill still shows), lighter under the pointer.
@@ -453,6 +476,7 @@ private struct SessionTileButton: View {
     let session: Session
     let now: TimeInterval
     let look: SessionLook
+    let agents: Int
     let motion: Bool
     let open: (Session) -> Void
     // State values without the @State macro: the Command Line Tools that build the app have no SwiftUI macro plugin.
@@ -465,7 +489,7 @@ private struct SessionTileButton: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { flash.wrappedValue = false }
             open(session)
         } label: {
-            SessionTileView(session: session, now: now, look: look, hovered: hovered.wrappedValue, lookUp: hovered.wrappedValue && motion, flash: flash.wrappedValue)
+            SessionTileView(session: session, now: now, look: look, agents: agents, hovered: hovered.wrappedValue, lookUp: hovered.wrappedValue && motion, flash: flash.wrappedValue)
         }
         .buttonStyle(SessionPressStyle())
         .onHover { hovered.wrappedValue = $0 }
@@ -516,6 +540,8 @@ struct SessionGridView: View {
     var moments: [String: SessionMoment] = [:]
     /// The tool call each tile shows, from SessionStore.running.
     var running: [String: SessionTool] = [:]
+    /// How many subagents and nested runs work for each tile, from SessionStore.agents.
+    var agents: [String: Int] = [:]
     var limit = 16
     /// False while other windows cover the whole window: nothing moves and the clock keeps its idle step.
     var visible = true
@@ -533,12 +559,14 @@ struct SessionGridView: View {
                       alignment: .leading, spacing: SessionGridLayout.gap) {
                 ForEach(shown, id: \.key) { session in
                     // The folder stays in the tooltip and for VoiceOver when the tile shows a title; the tooltip also gives the context in tokens.
+                    let count = agents[session.key] ?? 0
+                    let helping = SessionStore.agentsText(count).map { [$0] } ?? []
                     let words = [session.provider == .claude ? "Claude" : "Codex", session.name] + (session.title.map { [$0] } ?? [])
                     SessionTileButton(session: session, now: now,
                                       look: SessionLook.of(session, moment: moments[session.key], tool: running[session.key], now: now, motion: motion),
-                                      motion: motion, open: open)
-                        .help((words + (SessionContext.text(session).map { [$0] } ?? [])).joined(separator: " · "))
-                        .accessibilityLabel((words + [SessionStore.spokenStatus(session, now: now)]).joined(separator: ", "))
+                                      agents: count, motion: motion, open: open)
+                        .help((words + (SessionContext.text(session).map { [$0] } ?? []) + helping).joined(separator: " · "))
+                        .accessibilityLabel((words + [SessionStore.spokenStatus(session, now: now)] + helping).joined(separator: ", "))
                 }
                 // Empty slots keep the grid the same size, like the screen of a device.
                 ForEach(shown.count..<max(shown.count, limit), id: \.self) { _ in

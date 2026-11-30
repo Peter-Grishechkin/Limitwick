@@ -26,6 +26,10 @@ struct SessionEvent {
     var tool: String? = nil
     /// Kind of tool of a PreToolUse; hook copies from before 2026-11-11 do not send it.
     var category: String? = nil
+    /// The subagent an event comes from (Claude Code only); nil for the session's own events.
+    var agent: String? = nil
+    /// On Stop, the subagents that keep running; nil when Claude Code does not say.
+    var agents: [String]? = nil
 }
 
 struct Session: Codable, Equatable {
@@ -72,6 +76,13 @@ struct SessionTool: Equatable {
     var kind: ToolKind?
 }
 
+/// A subagent, or a claude started inside a Claude app session, at work for a tile's session. Kept in memory only.
+struct SessionHelper: Equatable {
+    var nested = false
+    /// Time of its last event: its end may never come, for example after an interrupt.
+    var seen: TimeInterval
+}
+
 enum SessionTarget: Equatable { case url(URL), app(String), none }
 
 final class SessionStore {
@@ -95,6 +106,10 @@ final class SessionStore {
     private(set) var tools: [String: [SessionTool]] = [:]
     /// The call each tile shows: the last one started that has not returned.
     var running: [String: SessionTool] { tools.compactMapValues(\.last) }
+    /// Subagents and nested runs at work per tile, by agent or session ID. In memory only.
+    private(set) var helpers: [String: [String: SessionHelper]] = [:]
+    /// How many of them each tile shows.
+    var agents: [String: Int] { helpers.mapValues(\.count) }
     let file: URL?
     init(file: URL? = nil) { self.file = file }
 
@@ -124,6 +139,20 @@ final class SessionStore {
     func apply(_ event: SessionEvent, now: TimeInterval = Date().timeIntervalSince1970, owner: (String) -> String? = { _ in nil }) -> Bool {
         guard !event.session.isEmpty, event.session.count <= 100, now - event.time < Self.retention else { return false }
         let key = event.provider.rawValue + ":" + event.session
+        guard sessions[key] != nil else {
+            // A nested run has no tile: its parent's tile counts it until its turn ends.
+            if Self.finishing.contains(event.event) { return endNested(event) }
+            guard Self.creating.contains(event.event), let parent = parent(of: event, owner: owner) else { return update(event, key: key, now: now) }
+            let known = helpers[parent]?[event.session] != nil
+            helpers[parent, default: [:]][event.session] = SessionHelper(nested: true, seen: event.time)
+            return !known
+        }
+        // Not subject to the order check in `update`: hooks of a subagent and of its parent run side by side.
+        let tracked = trackAgents(event, key: key)
+        return update(event, key: key, now: now) || tracked
+    }
+
+    private func update(_ event: SessionEvent, key: String, now: TimeInterval) -> Bool {
         let live = now - event.time < Self.fresh
         let isNew = sessions[key] == nil
         var session: Session
@@ -132,7 +161,7 @@ final class SessionStore {
             session = existing
         } else {
             // Stop, SessionEnd or a notification alone must not create a tile: only real work does.
-            guard Self.creating.contains(event.event), !isNested(event, owner: owner) else { return false }
+            guard Self.creating.contains(event.event) else { return false }
             session = Session(provider: event.provider, id: event.session, name: event.provider == .claude ? "Claude" : "Codex",
                               state: .idle, started: event.time, turnStarted: event.time, changed: event.time)
             if let name = Self.clean(event.name) { session.name = name }
@@ -185,11 +214,43 @@ final class SessionStore {
         return true
     }
 
-    /// A claude started inside a Claude app session, like claude -p in its shell, inherits that session's app ID and would get
-    /// a second tile with its title. Without the app's file or the tile of its own session, the event counts as a session of its own.
-    private func isNested(_ event: SessionEvent, owner: (String) -> String?) -> Bool {
-        guard event.provider == .claude, event.entry == "claude-desktop", let host = event.host, let own = owner(host) else { return false }
-        return own != event.session && sessions["claude:" + own] != nil
+    /// The tile of the Claude app session that started this claude, like claude -p in its shell. It inherits that session's app ID
+    /// and would get a second tile with its title. Without the app's file or that tile, the event counts as a session of its own.
+    private func parent(of event: SessionEvent, owner: (String) -> String?) -> String? {
+        guard event.provider == .claude, event.entry == "claude-desktop", let host = event.host, let own = owner(host),
+              own != event.session, sessions["claude:" + own] != nil else { return nil }
+        return "claude:" + own
+    }
+    private func endNested(_ event: SessionEvent) -> Bool {
+        // Its own subagents still run in the background, and it goes on when they finish.
+        if event.event == "Stop", event.agents?.isEmpty == false { return false }
+        guard event.provider == .claude, let parent = helpers.first(where: { $0.value[event.session]?.nested == true })?.key else { return false }
+        setHelpers(parent, helpers[parent]?.filter { $0.key != event.session })
+        return true
+    }
+    /// Counts the subagents of a tile; returns true when their number changed. Any event of a subagent counts it,
+    /// so one that started before Limitwick shows up with its next tool call.
+    private func trackAgents(_ event: SessionEvent, key: String) -> Bool {
+        let before = helpers[key] ?? [:]
+        var running = before
+        if let agent = event.agent {
+            guard Self.matches(agent, "[A-Za-z0-9_-]{1,64}") else { return false }
+            running[agent] = event.event == "SubagentStop" ? nil : SessionHelper(seen: event.time)
+        } else if event.event == "Stop", let left = event.agents {
+            // An interrupted subagent may never report its end, but the end of the next turn lists those still running.
+            running = running.filter { $0.value.nested || left.contains($0.key) }
+        } else if event.event == "SessionEnd" {
+            running = [:]
+        }
+        setHelpers(key, running)
+        return running.count != before.count
+    }
+    private func setHelpers(_ key: String, _ running: [String: SessionHelper]?) {
+        helpers[key] = running?.isEmpty == false ? running : nil
+    }
+    /// "2 agents running" for the tooltip and VoiceOver; nil when none runs.
+    static func agentsText(_ count: Int) -> String? {
+        count < 1 ? nil : count == 1 ? "1 agent running" : "\(count) agents running"
     }
 
     /// Clears the unseen mark of one tile; returns true when it changed.
@@ -247,6 +308,11 @@ final class SessionStore {
             let silent = now - session.changed > Self.stale && (session.state == .working || session.pid == nil)
             if dead || silent { session.state = .idle; session.outcome = .lost; sessions[key] = session; tools[key] = nil; changed = true }
         }
+        for (key, running) in helpers {
+            let exited = sessions[key]?.pid.map { !alive($0) } ?? false
+            let left = exited ? [:] : running.filter { now - $0.value.seen <= Self.stale }
+            if left.count != running.count { setHelpers(key, left); changed = true }
+        }
         return prune(now: now) || changed
     }
 
@@ -264,6 +330,7 @@ final class SessionStore {
         }
         moments = moments.filter { sessions[$0.key] != nil && now - $0.value.at < Self.fresh }
         tools = tools.filter { sessions[$0.key] != nil }
+        helpers = helpers.filter { sessions[$0.key] != nil }
         return sessions.count != before
     }
 

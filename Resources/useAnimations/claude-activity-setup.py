@@ -8,7 +8,8 @@ import shutil
 import sys
 import tempfile
 
-EVENTS = ('UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'Notification')
+EVENTS = ('UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Stop', 'StopFailure', 'SessionEnd', 'Notification',
+          'SubagentStart', 'SubagentStop')
 MARKER = '/useAnimations/claude-activity-hook.py'
 
 # A copy outside the app bundle keeps hooks working when the app is moved or a build is deleted.

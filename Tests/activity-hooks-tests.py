@@ -175,7 +175,28 @@ for name, kind in kinds.items():
 for event in ('PostToolUse', 'PostToolUseFailure', 'UserPromptSubmit', 'Stop', 'StopFailure'):
     message = json.loads(claude_event({'hook_event_name': event, 'session_id': 'claude-session', 'tool_use_id': 'toolu_1', 'tool_name': 'mcp__secretserver__query'}))
     assert 'category' not in message and message['event'] == event, 'only PreToolUse carries the kind'
+# Subagents: only their IDs leave the hook, never their replies, types or what background tasks do.
+private = {'session_id': 'claude-session', 'agent_id': 'a83eb2de75978bd79', 'agent_type': 'PRIVATE', 'last_assistant_message': 'PRIVATE',
+           'agent_transcript_path': '/Users/someone/PRIVATE.jsonl',
+           'background_tasks': [{'id': 'a83eb2de75978bd79', 'type': 'subagent', 'status': 'running', 'description': 'PRIVATE'},
+                                {'id': 'b1', 'type': 'shell', 'command': 'PRIVATE'}, {'id': '../x', 'type': 'subagent'}, {'type': 'subagent'}, 'PRIVATE']}
+for event in ('SubagentStart', 'SubagentStop', 'PreToolUse', 'PostToolUse'):
+    text = claude_event(dict(private, hook_event_name=event))
+    message = json.loads(text)
+    assert message['event'] == event and message['agent'] == 'a83eb2de75978bd79' and 'agents' not in message, message
+    assert 'PRIVATE' not in text and 'someone' not in text and 'agent_type' not in message
+text = claude_event(dict(private, hook_event_name='Stop', agent_id=None))
+message = json.loads(text)
+assert message['agents'] == ['a83eb2de75978bd79'] and 'agent' not in message and 'PRIVATE' not in text, message
+assert json.loads(claude_event(dict(private, hook_event_name='Stop', background_tasks=[])))['agents'] == []
+assert 'agents' not in json.loads(claude_event({'hook_event_name': 'Stop', 'session_id': 'claude-session'})), 'older Claude Code sends no list'
+many = [{'id': 'a' * 60 + str(i), 'type': 'subagent'} for i in range(100)]
+text = claude_event({'hook_event_name': 'Stop', 'session_id': 'claude-session', 'background_tasks': many})
+assert len(json.loads(text)['agents']) == 32 and len(text) < 4096, 'fits the size limit of the monitor'
+for bad in ('../x', 'a b', '', 'a' * 65, 12, None):
+    assert 'agent' not in json.loads(claude_event({'hook_event_name': 'SubagentStart', 'session_id': 'claude-session', 'agent_id': bad})), bad
 claude_config.write_text(json.dumps(claude_original))
 subprocess.run(['/usr/bin/python3', setup, 'install'], env=env, check=True, stdout=subprocess.DEVNULL)
+assert all(len(json.loads(claude_config.read_text())['hooks'][event]) == 1 for event in ('SubagentStart', 'SubagentStop'))
 assert [g.get('matcher') for g in json.loads(claude_config.read_text())['hooks']['Notification']] == [None]
 print('Claude activity hook tests passed')
