@@ -2,6 +2,23 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <item>
+      <title>Limitwick 2.10.0</title>
+      <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- A Claude tile in the Sessions window shows how many subagents are at work for its session: an orange figure with a number in the top-left corner. Subagents that keep running in the background stay counted after the session&amp;#x27;s own turn is done. Hover over the tile for the same in words, for example `2 agents running`; VoiceOver reads it too.
+- A `claude` started inside a Claude app session, such as `claude -p` in its shell, no longer gets its own tile with the title of that session. It counts on that session&amp;#x27;s tile instead. Finished duplicates saved by earlier versions are removed ([#19](https://github.com/Peter-Grishechkin/Limitwick/issues/19)).
+- The Claude hooks now also listen to `SubagentStart` and `SubagentStop`. They send only subagent IDs to Limitwick, never a subagent&amp;#x27;s type, task or reply. If the Claude hooks are installed, Limitwick adds the new events at its first launch.
+- Folders that crashed copies of Limitwick left in `~/Library/Caches/Limitwick` are removed when activity tracking starts. Hooks could keep writing events there that nobody read ([#11](https://github.com/Peter-Grishechkin/Limitwick/issues/11)).
+- The status of a turn that has just finished is now *done just now*, so it fits its tile ([#12](https://github.com/Peter-Grishechkin/Limitwick/issues/12)).&lt;/div&gt;</description>
+      <sparkle:version>2.10.0</sparkle:version>
+      <sparkle:shortVersionString>2.10.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <pubDate>Mon, 30 Nov 2026 23:36:15 +0000</pubDate>
+      <enclosure url="https://github.com/Peter-Grishechkin/Limitwick/releases/download/v2.10.0/Limitwick-2.10.0-macOS-Apple-Silicon.zip" sparkle:edSignature="tIXsyRwrBplFYMuQQAelNt4TlFGRh9y1So5AL0DricyZnj6XwbscPP4/ZZb1FFG61lgy57KNdIDaCMPBFxzGAw==" length="4072804" type="application/octet-stream" />
+      <link>https://github.com/Peter-Grishechkin/Limitwick/releases/tag/v2.10.0</link>
+      <sparkle:informationalUpdate>
+        <sparkle:belowVersion>2.0.0</sparkle:belowVersion>
+      </sparkle:informationalUpdate>
+    </item>
+    <item>
       <title>Limitwick 2.9.0</title>
       <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- The frame of a Claude tile in the Sessions window shows how full the session&amp;#x27;s context window is. Twenty segments light up clockwise from the top-left corner, so each side is a quarter of the window. They are orange while the session works or waits for you and grey once it is done. Hover over a tile to see the count, for example `context 211k of 1M (21%)`; VoiceOver reads the percentage. The orange corner that marked a working tile is gone: the moving mascot and the `working` caption already show that.
 - The count works like the Claude Code status line: input and cached tokens of the last reply. Replies that used a server tool such as the advisor or web search count only the model&amp;#x27;s last pass, so the gauge does not double. Limitwick reads only the token counts and the model name from the end of the Claude Code transcript, never prompts or replies.&lt;/div&gt;</description>
