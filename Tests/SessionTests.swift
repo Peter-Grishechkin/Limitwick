@@ -33,7 +33,7 @@ import Foundation
         store.apply(event("Stop", at: 60), now: t0)
         tile = store.sessions["claude:\(id)"]!
         precondition(tile.state == .idle && tile.changed == t0 + 60)
-        precondition(SessionStore.status(tile, now: t0 + 90) == "done · just now")
+        precondition(SessionStore.status(tile, now: t0 + 90) == "done just now")
         precondition(SessionStore.status(tile, now: t0 + 60 + 7200) == "done · 2h ago")
 
         // A later Idle notification or SessionEnd does not move a finished tile forward; an older event is ignored.
@@ -224,7 +224,12 @@ import Foundation
         precondition(SessionStore.spokenStatus(hungry, now: t0 + 30) == "needs your permission")
         precondition(SessionStore.spokenStatus(hungry, now: t0 + 130) == "needs your permission · 2m")
         hungry.state = .idle; hungry.unseen = true
-        precondition(SessionStore.spokenStatus(hungry, now: t0 + 30) == "done · just now, new")
+        precondition(SessionStore.spokenStatus(hungry, now: t0 + 30) == "done just now, new")
+        for outcome in [nil, .failed, .interrupted, .lost] as [SessionOutcome?] {
+            hungry.outcome = outcome
+            for seconds in [0.0, 59, 60, 3599, 7200, 86_000] { precondition(SessionStore.status(hungry, now: t0 + seconds).count <= 14, "fits a tile") }
+        }
+        hungry.outcome = nil
 
         // Unseen: a turn that stops by itself or fails marks the tile; an interrupt, an end, silence or history does not.
         let seen = SessionStore()

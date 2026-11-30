@@ -1,3 +1,4 @@
+import atexit
 import json
 import shlex
 import shutil
@@ -7,6 +8,8 @@ import subprocess
 import tempfile
 
 root = Path(tempfile.mkdtemp(prefix='limitwick-hooks-test-'))
+# Also runs when an assertion fails.
+atexit.register(shutil.rmtree, root, ignore_errors=True)
 env = os.environ.copy()
 env['CODEX_HOME'] = str(root / 'codex')
 env['HOME'] = str(root / 'home')
