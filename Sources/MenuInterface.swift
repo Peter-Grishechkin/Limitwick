@@ -217,7 +217,7 @@ extension AppDelegate {
         }
     }
     func sessionEvent(_ event: SessionEvent) {
-        if sessionStore.apply(event) { sessionStore.save(); syncSessions() }
+        if sessionStore.apply(event, owner: { SessionHistory.appSession(host: $0)?.cli }) { sessionStore.save(); syncSessions() }
         if event.provider == .claude, SessionContext.events.contains(event.event) {
             scheduleContextRead(id: event.session, again: event.event == "Stop" || event.event == "StopFailure")
         }

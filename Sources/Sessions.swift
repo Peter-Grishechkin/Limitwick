@@ -118,9 +118,10 @@ final class SessionStore {
     }
     private static func priority(_ state: SessionState) -> Int { state == .waiting ? 0 : state == .working ? 1 : 2 }
 
-    /// Applies one event; returns true when the tiles changed.
+    /// Applies one event; returns true when the tiles changed. `owner` gives the CLI session ID the Claude app has on file
+    /// for its own session ID; it is asked only before a new tile.
     @discardableResult
-    func apply(_ event: SessionEvent, now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
+    func apply(_ event: SessionEvent, now: TimeInterval = Date().timeIntervalSince1970, owner: (String) -> String? = { _ in nil }) -> Bool {
         guard !event.session.isEmpty, event.session.count <= 100, now - event.time < Self.retention else { return false }
         let key = event.provider.rawValue + ":" + event.session
         let live = now - event.time < Self.fresh
@@ -131,7 +132,7 @@ final class SessionStore {
             session = existing
         } else {
             // Stop, SessionEnd or a notification alone must not create a tile: only real work does.
-            guard Self.creating.contains(event.event) else { return false }
+            guard Self.creating.contains(event.event), !isNested(event, owner: owner) else { return false }
             session = Session(provider: event.provider, id: event.session, name: event.provider == .claude ? "Claude" : "Codex",
                               state: .idle, started: event.time, turnStarted: event.time, changed: event.time)
             if let name = Self.clean(event.name) { session.name = name }
@@ -182,6 +183,13 @@ final class SessionStore {
         sessions[key] = session
         prune(now: now)
         return true
+    }
+
+    /// A claude started inside a Claude app session, like claude -p in its shell, inherits that session's app ID and would get
+    /// a second tile with its title. Without the app's file or the tile of its own session, the event counts as a session of its own.
+    private func isNested(_ event: SessionEvent, owner: (String) -> String?) -> Bool {
+        guard event.provider == .claude, event.entry == "claude-desktop", let host = event.host, let own = owner(host) else { return false }
+        return own != event.session && sessions["claude:" + own] != nil
     }
 
     /// Clears the unseen mark of one tile; returns true when it changed.
@@ -331,11 +339,14 @@ final class SessionStore {
     }
 
     /// Adds sessions found on disk as finished tiles. Live tiles keep their state and take the current title;
-    /// tiles archived in the Claude app go away.
+    /// tiles archived in the Claude app go away, and so do finished tiles of a claude nested in an app session.
     @discardableResult
     func merge(_ found: SessionHistory.Found, now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
         var changed = false
         for key in found.archived where sessions[key]?.state == .idle { sessions[key] = nil; changed = true }
+        for (key, session) in sessions where session.state == .idle && session.entry == "claude-desktop" {
+            if let host = session.host, let own = found.owners[host], own != session.id { sessions[key] = nil; changed = true }
+        }
         for session in found.sessions where now - session.changed < Self.retention {
             guard let existing = sessions[session.key] else { sessions[session.key] = session; changed = true; continue }
             var updated = existing
@@ -573,6 +584,8 @@ enum SessionHistory {
     struct Found {
         var sessions: [Session] = []
         var archived: Set<String> = []
+        /// The CLI session ID of each Claude app session, by the app's own session ID.
+        var owners: [String: String] = [:]
         /// When the Claude app last focused each of its sessions, in seconds, by tile key.
         var focused: [String: TimeInterval] = [:]
         /// How full the context window of each Claude session is, by tile key, from the transcript tails.
@@ -582,8 +595,10 @@ enum SessionHistory {
         ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"].map { URL(fileURLWithPath: $0) }
             ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude")
     }
-    /// What Limitwick reads from one Claude app session file besides its IDs.
+    /// What Limitwick reads from one Claude app session file.
     struct AppSession: Equatable {
+        /// The CLI session ID, the one its hooks send.
+        var cli: String?
         var title: String?
         /// When you last switched to the session in the app, in seconds.
         var focused: TimeInterval?
@@ -613,7 +628,7 @@ enum SessionHistory {
             guard let size = (try? file.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size < 8_000_000,
                   let data = try? Data(contentsOf: file), let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   object["sessionId"] as? String == host else { continue }
-            return AppSession(title: SessionStore.cleanTitle(object["title"] as? String), focused: focusTime(object))
+            return AppSession(cli: object["cliSessionId"] as? String, title: SessionStore.cleanTitle(object["title"] as? String), focused: focusTime(object))
         }}
         return nil
     }
@@ -632,6 +647,7 @@ enum SessionHistory {
                       let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                       let local = object["sessionId"] as? String, SessionStore.matches(local, SessionStore.appSessionPattern),
                       let cli = object["cliSessionId"] as? String, !cli.isEmpty, cli.count <= 100 else { continue }
+                found.owners[local] = cli
                 if object["isArchived"] as? Bool == true { found.archived.insert("claude:" + cli); continue }
                 if let focused = focusTime(object) { found.focused["claude:" + cli] = focused }
                 guard let last = (object["lastActivityAt"] as? NSNumber)?.doubleValue, now - last / 1000 < SessionStore.retention else { continue }
