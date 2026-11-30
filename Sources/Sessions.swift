@@ -719,7 +719,7 @@ enum SessionHistory {
 
 /// How full the context window of a Claude Code session is, read from the tail of its transcript.
 /// Reads only the token counts and the model name of the last reply, never prompts or replies.
-/// Codex keeps its sessions zstd-compressed, which macOS cannot read without an extra library, so Codex tiles have no gauge yet.
+/// Codex tiles have no gauge yet: its token counts are in its session files, which Limitwick does not read for this.
 enum SessionContext {
     struct Fill: Equatable {
         var tokens: Int
