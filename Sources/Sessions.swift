@@ -248,6 +248,25 @@ final class SessionStore {
     private func setHelpers(_ key: String, _ running: [String: SessionHelper]?) {
         helpers[key] = running?.isEmpty == false ? running : nil
     }
+    /// Tooltip and VoiceOver texts. The folder stays in both when the tile shows a title; the tooltip also gives the context in tokens.
+    /// Built here in typed steps: inside the view builder these sums are too much for the type checker of Swift 6.3.
+    static func tooltip(_ session: Session, agents: Int) -> String {
+        var words = names(session)
+        if let context = SessionContext.text(session) { words.append(context) }
+        if let running = agentsText(agents) { words.append(running) }
+        return words.joined(separator: " · ")
+    }
+    static func spokenLabel(_ session: Session, agents: Int, now: TimeInterval) -> String {
+        var words = names(session)
+        words.append(spokenStatus(session, now: now))
+        if let running = agentsText(agents) { words.append(running) }
+        return words.joined(separator: ", ")
+    }
+    private static func names(_ session: Session) -> [String] {
+        var words: [String] = [session.provider == .claude ? "Claude" : "Codex", session.name]
+        if let title = session.title { words.append(title) }
+        return words
+    }
     /// "2 agents running" for the tooltip and VoiceOver; nil when none runs.
     static func agentsText(_ count: Int) -> String? {
         count < 1 ? nil : count == 1 ? "1 agent running" : "\(count) agents running"
