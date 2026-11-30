@@ -558,15 +558,12 @@ struct SessionGridView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(SessionGridLayout.tile.width), spacing: SessionGridLayout.gap), count: SessionGridLayout.columns),
                       alignment: .leading, spacing: SessionGridLayout.gap) {
                 ForEach(shown, id: \.key) { session in
-                    // The folder stays in the tooltip and for VoiceOver when the tile shows a title; the tooltip also gives the context in tokens.
                     let count = agents[session.key] ?? 0
-                    let helping = SessionStore.agentsText(count).map { [$0] } ?? []
-                    let words = [session.provider == .claude ? "Claude" : "Codex", session.name] + (session.title.map { [$0] } ?? [])
                     SessionTileButton(session: session, now: now,
                                       look: SessionLook.of(session, moment: moments[session.key], tool: running[session.key], now: now, motion: motion),
                                       agents: count, motion: motion, open: open)
-                        .help((words + (SessionContext.text(session).map { [$0] } ?? []) + helping).joined(separator: " · "))
-                        .accessibilityLabel((words + [SessionStore.spokenStatus(session, now: now)] + helping).joined(separator: ", "))
+                        .help(SessionStore.tooltip(session, agents: count))
+                        .accessibilityLabel(SessionStore.spokenLabel(session, agents: count, now: now))
                 }
                 // Empty slots keep the grid the same size, like the screen of a device.
                 ForEach(shown.count..<max(shown.count, limit), id: \.self) { _ in

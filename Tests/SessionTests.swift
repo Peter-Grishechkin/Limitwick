@@ -202,6 +202,11 @@ import Foundation
         precondition(crew.apply(event("SessionEnd", at: 1901), now: t0 + 1901) && crew.agents.isEmpty && crew.sessions[boss]?.state == .idle)
         crew.apply(event("SubagentStart", at: 1902, agent: "a3"), now: t0 + 1902)
         precondition(crew.agents == [boss: 1] && crew.tick(now: t0 + 1903, alive: { _ in false }) && crew.agents.isEmpty)
+        var described = Session(provider: .claude, id: "d", name: "Limitwick", title: "Fix login", state: .working, started: t0, turnStarted: t0, changed: t0, context: 211_000, window: 1_000_000)
+        precondition(SessionStore.tooltip(described, agents: 2) == "Claude · Limitwick · Fix login · context 211k of 1M (21%) · 2 agents running", SessionStore.tooltip(described, agents: 2))
+        precondition(SessionStore.spokenLabel(described, agents: 1, now: t0 + 180) == "Claude, Limitwick, Fix login, working · 3m, context 21%, 1 agent running", SessionStore.spokenLabel(described, agents: 1, now: t0 + 180))
+        described.provider = .codex; described.title = nil; described.context = nil; described.window = nil
+        precondition(SessionStore.tooltip(described, agents: 0) == "Codex · Limitwick" && SessionStore.spokenLabel(described, agents: 0, now: t0 + 180) == "Codex, Limitwick, working · 3m")
         precondition(SessionStore.agentsText(0) == nil && SessionStore.agentsText(1) == "1 agent running" && SessionStore.agentsText(12) == "12 agents running")
 
         // Reading history from disk: Claude app list, terminal transcripts, Codex sessions; probe, archived and subagent threads skipped.
