@@ -26,6 +26,23 @@ enum ActivityDisplay: Equatable {
     }
 }
 
+/// Listener folders that copies of Limitwick left when they crashed or were killed. macOS may have given the process ID in the
+/// name to another program, and then hooks keep writing events there that nobody reads, so a live process alone does not keep
+/// a folder: it must be Limitwick. The folder of another running copy (a release and a development build) stays.
+func removeStaleListeners(in base: URL, running: (Int32) -> Bool = { runsLimitwick($0) }) {
+    for folder in (try? FileManager.default.contentsOfDirectory(at: base, includingPropertiesForKeys: nil)) ?? [] {
+        let name = folder.lastPathComponent
+        guard name.hasPrefix("listener-"), let pid = Int32(name.dropFirst("listener-".count)), pid > 0, pid != getpid(), !running(pid) else { continue }
+        try? FileManager.default.removeItem(at: folder)
+    }
+}
+/// Both builds run an executable with the same name. A live process whose path cannot be read counts as Limitwick, so its folder stays.
+func runsLimitwick(_ pid: Int32, executable: String = "Limitwick") -> Bool {
+    var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+    guard proc_pidpath(pid, &path, UInt32(path.count)) > 0 else { return kill(pid, 0) == 0 || errno == EPERM }
+    return (String(cString: path) as NSString).lastPathComponent == executable
+}
+
 final class ActivityMonitor {
     private struct Turn {
         var state: ActivityDisplay
@@ -51,6 +68,9 @@ final class ActivityMonitor {
         guard timer == nil else { return }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            // Off the main thread: the folders may hold thousands of events.
+            let base = directory.deletingLastPathComponent()
+            DispatchQueue.global(qos: .utility).async { removeStaleListeners(in: base) }
             timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
         } catch { return }
     }
@@ -178,6 +198,9 @@ final class ClaudeActivityMonitor {
         guard timer == nil else { return }
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            // Off the main thread: the folders may hold thousands of events.
+            let base = directory.deletingLastPathComponent()
+            DispatchQueue.global(qos: .utility).async { removeStaleListeners(in: base) }
             timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.poll() }
         } catch { return }
     }
