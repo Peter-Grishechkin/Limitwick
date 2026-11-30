@@ -376,7 +376,7 @@ final class SessionStore {
         case .idle:
             let ago = now - session.changed
             if session.outcome == .failed { return ago < 60 ? "just failed" : "failed \(span(ago)) ago" }
-            return ago < 60 ? "done · just now" : "done · \(span(ago)) ago"
+            return ago < 60 ? "done just now" : "done · \(span(ago)) ago"
         }
     }
     /// What VoiceOver says: the playful waiting caption in plain words, "new" for an unseen result and how full the context is.
