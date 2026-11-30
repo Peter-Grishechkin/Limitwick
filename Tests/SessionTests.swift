@@ -146,6 +146,27 @@ import Foundation
         var archived = SessionHistory.Found(); archived.archived = ["claude:gone", "claude:\(id)"]
         precondition(merged.merge(archived, now: t0) && merged.sessions["claude:gone"] == nil && merged.sessions["claude:\(id)"] != nil, "archived in the Claude app: idle tile goes, live tile stays")
 
+        // A claude started inside a Claude app session inherits the app's session ID: no second tile with the parent's title.
+        let family = SessionStore()
+        let owners = ["local_p": "parent", "local_n": "renewed"]
+        func appEvent(_ name: String, _ session: String, at offset: TimeInterval, host: String = "local_p", entry: String = "claude-desktop") -> Bool {
+            family.apply(event(name, session, at: offset, entry: entry, host: host), now: t0 + offset, owner: { owners[$0] })
+        }
+        precondition(appEvent("UserPromptSubmit", "early", at: 0), "without the parent's tile nothing is hidden")
+        precondition(appEvent("UserPromptSubmit", "parent", at: 1) && appEvent("PreToolUse", "parent", at: 2))
+        for name in ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"] {
+            precondition(!appEvent(name, "nested", at: 3) && family.sessions["claude:nested"] == nil, name)
+        }
+        precondition(family.sessions["claude:parent"]?.state == .working, "a nested run does not touch its parent")
+        precondition(appEvent("UserPromptSubmit", "terminal", at: 4, entry: "cli"), "only the Claude app's entry point is inherited with its ID")
+        precondition(appEvent("UserPromptSubmit", "fresh", at: 5, host: "local_unwritten"), "a session the app has not written yet gets its tile")
+        precondition(appEvent("UserPromptSubmit", "renewed", at: 6, host: "local_n") && appEvent("Stop", "renewed", at: 7, host: "local_n"))
+        // A scan removes finished duplicates, such as tiles saved by older versions; a working one waits until it ends.
+        var families = SessionHistory.Found(); families.owners = owners
+        precondition(!family.merge(families, now: t0 + 8) && family.sessions["claude:early"] != nil)
+        precondition(appEvent("Stop", "early", at: 9) && family.merge(families, now: t0 + 10) && !family.merge(families, now: t0 + 10))
+        precondition(Set(family.sessions.keys) == ["claude:parent", "claude:terminal", "claude:fresh", "claude:renewed"], "\(family.sessions.keys)")
+
         // Reading history from disk: Claude app list, terminal transcripts, Codex sessions; probe, archived and subagent threads skipped.
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("history-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -173,6 +194,7 @@ import Foundation
         let keys = Set(scanned.sessions.map(\.key))
         precondition(keys == ["claude:cli-1", "claude:cli-4", "claude:cli-6", "codex:\(thread)"], "\(keys)")
         precondition(scanned.archived == ["claude:cli-2"])
+        precondition(scanned.owners == ["local_1111": "cli-1", "local_4444": "cli-6", "local_2222": "cli-2"], "\(scanned.owners)")
         precondition(scanned.focused.keys.sorted() == ["claude:cli-1"] && abs(scanned.focused["claude:cli-1"]! - (now - 180)) < 0.01,
                      "the app's focus time is read in seconds; a file without it adds nothing")
         let appTile = scanned.sessions.first { $0.id == "cli-1" }!
@@ -186,8 +208,8 @@ import Foundation
         // A live tile rereads one session's title and focus time by its local_ ID; the file must belong to that session.
         let home = root.appendingPathComponent("home")
         let appRead = SessionHistory.appSession(host: "local_1111", home: home)
-        precondition(appRead?.title == "Выбор статьи" && abs((appRead?.focused ?? 0) - (now - 180)) < 0.01)
-        precondition(SessionHistory.appSession(host: "local_4444", home: home) == SessionHistory.AppSession(title: nil, focused: nil))
+        precondition(appRead?.cli == "cli-1" && appRead?.title == "Выбор статьи" && abs((appRead?.focused ?? 0) - (now - 180)) < 0.01)
+        precondition(SessionHistory.appSession(host: "local_4444", home: home) == SessionHistory.AppSession(cli: "cli-6", title: nil, focused: nil))
         precondition(SessionHistory.appSession(host: "local_9999", home: home) == nil)
         precondition(SessionHistory.appSession(host: "local_5555", home: home) == nil, "file of another session")
         precondition(SessionHistory.appSession(host: "../local_1111", home: home) == nil && SessionHistory.appSession(host: "local_1111/..", home: home) == nil)
