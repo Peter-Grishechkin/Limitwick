@@ -225,9 +225,11 @@ extension AppDelegate {
             window.backgroundColor = .clear
             window.hasShadow = true
             window.appearance = NSAppearance(named: .darkAqua)
-            officeHost.sizingOptions = []
-            officeHost.autoresizingMask = [.width, .height]
-            window.contentView = officeHost
+            officeView.autoresizingMask = [.width, .height]
+            officeView.open = { [weak self] session in self?.openSession(session) }
+            officeView.markAllSeen = { [weak self] in self?.markAllSessionsSeen() }
+            officeView.hide = { [weak self] in self?.hideOfficeWindow() }
+            window.contentView = officeView
             officeWindow = window
             // Covered by other windows, nobody walks: people simply are where they should be when it shows again.
             NotificationCenter.default.addObserver(self, selector: #selector(officeOcclusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
@@ -269,12 +271,12 @@ extension AppDelegate {
         let hour = Calendar.current.component(.hour, from: Date())
         guard changed || !onlyIfChanged || hour != officeHour else { return }
         officeHour = hour
-        let scene = OfficeScene(sessions: shown, walkers: officeDirector.walkers.values.sorted { $0.key < $1.key }, desks: officeDirector.desks,
-                                tray: officeDirector.tray(shown), moments: sessionStore.moments, running: sessionStore.running, agents: sessionStore.agents)
-        officeHost.rootView = OfficeView(scene: scene, visible: visible, hour: hour, busyUntil: officeDirector.busyUntil(),
-                                         open: { [weak self] session in self?.openSession(session) },
-                                         markAllSeen: { [weak self] in self?.markAllSessionsSeen() },
-                                         hide: { [weak self] in self?.hideOfficeWindow() })
+        officeView.hour = hour
+        officeView.busyUntil = officeDirector.busyUntil()
+        officeView.visible = visible
+        officeView.scene = OfficeScene(sessions: shown, departing: officeDirector.departing, walkers: officeDirector.walkers.values.sorted { $0.key < $1.key },
+                                       desks: officeDirector.desks, tray: officeDirector.tray(shown), moments: sessionStore.moments,
+                                       running: sessionStore.running, agents: sessionStore.agents)
     }
 
     /// Reads the last day's sessions from disk off the main thread, so tiles appear before each session sends a hook event.

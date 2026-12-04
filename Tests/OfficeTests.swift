@@ -195,8 +195,9 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String, line: UInt =
             office.update([newcomer], now: halfway + 1, animate: true)
             let leaving = office.walkers[key("w")]!
             check(leaving.leaving && leaving.place == .door && office.desks[key("w")] == nil, "walks out")
+            check(Set(office.departing.map(\.key)) == [key("w"), key("late")], "both leavers can still be drawn on the way")
             office.update([newcomer], now: leaving.trip!.end + 0.1, animate: true)
-            check(office.walkers[key("w")] == nil, "gone after the door")
+            check(office.walkers[key("w")] == nil && !office.departing.contains { $0.key == key("w") }, "gone after the door")
         }
 
         // MARK: Reports

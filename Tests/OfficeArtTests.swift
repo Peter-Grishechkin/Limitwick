@@ -58,6 +58,25 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String, line: UInt =
             let order = draws.firstIndex { $0.rect == person.rect }!, deskOrder = draws.firstIndex { $0.rect == deskDraw.rect }!
             check(order < deskOrder, "\(provider): behind the desk")
         }
+        // Someone walking out is no longer among the sessions shown, but is still drawn until the door.
+        do {
+            let leaver = Session(provider: .claude, id: "leaver", name: "x", state: .idle, started: now - 60, turnStarted: now - 60, changed: now - 60)
+            let office = OfficeDirector()
+            office.update([leaver], now: now, animate: true)
+            office.update([], now: now + 1, animate: true)
+            let scene = OfficeScene(sessions: [], departing: office.departing, walkers: Array(office.walkers.values))
+            check(scene.frame(at: now + 2, motion: true).draws.contains { $0.id == "w:" + leaver.key }, "a leaver is drawn")
+        }
+        // Layers follow draws by id: no two draws share one.
+        do {
+            let a = Session(provider: .claude, id: "a", name: "a", state: .working, started: now, turnStarted: now, changed: now)
+            let b = Session(provider: .codex, id: "b", name: "b", state: .waiting, started: now, turnStarted: now, changed: now)
+            let office = OfficeDirector()
+            office.update([a, b], agents: [a.key: 5], now: now, animate: false)
+            let scene = OfficeScene(sessions: [a, b], walkers: Array(office.walkers.values), desks: office.desks, tray: [true, false], agents: [a.key: 5])
+            let ids = scene.frame(at: now, motion: true).draws.map(\.id)
+            check(Set(ids).count == ids.count, "unique draw ids")
+        }
         print("Office art tests passed")
     }
 }

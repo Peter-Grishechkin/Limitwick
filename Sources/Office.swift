@@ -372,6 +372,11 @@ final class OfficeDirector {
     private var carrying: [String: (finished: TimeInterval, leaves: TimeInterval)] = [:]
     private var meetingSince: [String: TimeInterval] = [:]
     private var started = false
+    /// The last known state of each employee's session, so someone walking out can still be drawn.
+    private var known: [String: Session] = [:]
+
+    /// Sessions no longer shown whose employee is still on the way out.
+    var departing: [Session] { walkers.values.filter(\.leaving).compactMap { known[$0.key] } }
 
     /// Forgets where everyone is, so the next update seats them without walking: the window was just opened.
     /// Reports on their way count as delivered.
@@ -398,6 +403,7 @@ final class OfficeDirector {
         let before = walkers, beforeTray = delivered, beforeMeetings = meetings
         let live = animate && started
         let shown = Dictionary(sessions.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        for session in sessions { known[session.key] = session }
         /// A moment still playing; `within` widens the window for events that may reach the app a little late.
         func moment(_ key: String, _ kinds: [SessionMoment.Kind], within: TimeInterval? = nil) -> SessionMoment? {
             guard let m = moments[key], kinds.contains(m.kind), now >= m.at, now < m.at + (within ?? SessionLook.duration(m.kind)) else { return nil }
@@ -511,6 +517,7 @@ final class OfficeDirector {
         }
         // Desks of sessions that left long ago.
         desks = desks.filter { shown[$0.key] != nil }
+        known = known.filter { walkers[$0.key] != nil }
         started = true
         return walkers != before || delivered != beforeTray || meetings != beforeMeetings
     }

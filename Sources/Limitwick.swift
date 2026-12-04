@@ -121,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
     var sessionsWindow: NSWindow?
     var sessionsTimer: Timer?
     var sessionsHistoryScanned: TimeInterval = 0
-    let officeHost = OfficeHostingView(rootView: OfficeView())
+    let officeView = OfficeWindowView(frame: NSRect(origin: .zero, size: OfficeLayout.size))
     var officeWindow: NSWindow?
     let officeDirector = OfficeDirector()
     /// Moves people on whose next step depends only on time: the end of a jump, the pause after arriving.

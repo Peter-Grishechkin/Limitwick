@@ -121,6 +121,13 @@ enum OfficeArt {
         whiteboard(c, 128, 92)
         bench(c, 5, 94, 42); bench(c, 65, 94, 28)
         plant(c, 57, 24); plant(c, 4, 150)
+        // Furniture always behind the people at it: desk and meeting chairs, the boss's chair, the sofa, bean bags.
+        let chair = chairRows
+        for d in 0..<OfficePlan.desks { let p = OfficePlan.seat(d); c.rows(chair, at: Int(p.x) - 5, Int(p.y) - 11, chairPalette) }
+        for x in OfficePlan.meetingX { c.rows(chair, at: Int(x) - 5, 43, chairPalette) }
+        drawBossChair(c, 22, 42)
+        drawSofa(c, 194, 28)
+        drawBeanBag(c, 199, 73, purple: false); drawBeanBag(c, 221, 73, purple: true)
     }
     private static func planks(_ c: PixelCanvas, _ x: Int, _ y: Int, _ w: Int, _ h: Int, _ base: UInt32, _ line: UInt32) {
         c.fill(x, y, w, h, base)
@@ -211,11 +218,9 @@ enum OfficeArt {
         }
     }
     /// The back of an office chair: 10 × 7.
-    static func chair() -> CGImage {
-        OfficeSprites.image("chair", (10, 7)) { c in
-            c.fill(1, 0, 8, 6, 0x30343C); c.fill(0, 1, 10, 4, 0x30343C); c.fill(1, 0, 8, 1, 0x464B55); c.fill(2, 6, 6, 1, 0x23262C)
-        }
-    }
+    static let chairRows = [".kkkkkkkk.", "cccccccccc", "cccccccccc", "cccccccccc", "cccccccccc", ".cccccccc.", "..dddddd.."]
+    static let chairPalette: [Character: UInt32] = ["c": 0x30343C, "k": 0x464B55, "d": 0x23262C]
+    static func chair() -> CGImage { OfficeSprites.image("chair", (10, 7)) { c in c.rows(chairRows, at: 0, 0, chairPalette) } }
     static func bossDesk() -> CGImage {
         OfficeSprites.image("bossDesk", (36, 12)) { c in
             c.fill(0, 2, 36, 6, 0x6B4430); c.fill(0, 2, 36, 1, 0x80553C)
@@ -226,10 +231,8 @@ enum OfficeArt {
             c.fill(26, 3, 8, 4, 0x2E3138); c.fill(27, 4, 6, 2, 0x45494F)
         }
     }
-    static func bossChair() -> CGImage {
-        OfficeSprites.image("bossChair", (16, 10)) { c in
-            c.fill(2, 0, 12, 9, 0x4A2E2E); c.fill(1, 2, 14, 6, 0x4A2E2E); c.fill(2, 0, 12, 1, 0x6A4444); c.fill(3, 9, 10, 1, 0x2E1C1C)
-        }
+    static func drawBossChair(_ c: PixelCanvas, _ x: Int, _ y: Int) {
+        c.fill(x + 2, y, 12, 9, 0x4A2E2E); c.fill(x + 1, y + 2, 14, 6, 0x4A2E2E); c.fill(x + 2, y, 12, 1, 0x6A4444); c.fill(x + 3, y + 9, 10, 1, 0x2E1C1C)
     }
     /// The boss: not anyone in particular, in a dark suit and a red tie.
     static func boss(lookingDown: Bool) -> CGImage {
@@ -263,22 +266,17 @@ enum OfficeArt {
             c.fill(34, 4, 6, 2, 0x2A2D33); c.dot(36, 4, 0x5BD16B)
         }
     }
-    static func sofa() -> CGImage {
-        OfficeSprites.image("sofa", (42, 18)) { c in
-            c.fill(0, 0, 42, 7, 0x2F6B66); c.fill(1, 0, 40, 1, 0x3F857F)
-            c.fill(0, 7, 42, 7, 0x3A7A74); c.fill(14, 7, 1, 7, 0x2F6B66); c.fill(27, 7, 1, 7, 0x2F6B66)
-            c.fill(0, 14, 42, 4, 0x28524E)
-            c.fill(0, 3, 4, 15, 0x285A55); c.fill(38, 3, 4, 15, 0x285A55); c.fill(0, 3, 4, 1, 0x3F857F); c.fill(38, 3, 4, 1, 0x3F857F)
-        }
+    static func drawSofa(_ c: PixelCanvas, _ x: Int, _ y: Int) {
+        c.fill(x, y, 42, 7, 0x2F6B66); c.fill(x + 1, y, 40, 1, 0x3F857F)
+        c.fill(x, y + 7, 42, 7, 0x3A7A74); c.fill(x + 14, y + 7, 1, 7, 0x2F6B66); c.fill(x + 27, y + 7, 1, 7, 0x2F6B66)
+        c.fill(x, y + 14, 42, 4, 0x28524E)
+        c.fill(x, y + 3, 4, 15, 0x285A55); c.fill(x + 38, y + 3, 4, 15, 0x285A55); c.fill(x, y + 3, 4, 1, 0x3F857F); c.fill(x + 38, y + 3, 4, 1, 0x3F857F)
     }
-    static func beanBag(_ purple: Bool) -> CGImage {
+    static func drawBeanBag(_ c: PixelCanvas, _ x: Int, _ y: Int, purple: Bool) {
         let (base, light, dark): (UInt32, UInt32, UInt32) = purple ? (0x7A58A8, 0x9471C2, 0x5B4080) : (0xC9952F, 0xE0B04A, 0x9C7022)
-        return OfficeSprites.image("beanBag|\(purple)", (14, 9)) { c in
-            c.fill(2, 0, 10, 9, base); c.fill(0, 2, 14, 6, base); c.fill(1, 1, 12, 7, base)
-            c.fill(3, 1, 6, 2, light); c.fill(1, 7, 12, 1, dark); c.fill(3, 8, 8, 1, dark)
-        }
+        c.fill(x + 2, y, 10, 9, base); c.fill(x, y + 2, 14, 6, base); c.fill(x + 1, y + 1, 12, 7, base)
+        c.fill(x + 3, y + 1, 6, 2, light); c.fill(x + 1, y + 7, 12, 1, dark); c.fill(x + 3, y + 8, 8, 1, dark)
     }
-    static func pottedPlant() -> CGImage { OfficeSprites.image("plant", (6, 8)) { c in plant(c, 0, 0) } }
     static let shadow = OfficeSprites.image("shadow", (10, 3)) { c in
         c.fill(2, 0, 6, 3, 0x000000, alpha: 0.32); c.fill(0, 1, 10, 1, 0x000000, alpha: 0.32)
     }
@@ -385,23 +383,25 @@ enum OfficeArt {
 
 // MARK: - A frame of the office
 
-/// One image to draw: in points, with its alpha.
+/// One image to draw: in points, with its alpha. The id stays the same from frame to frame, so a layer can follow it.
 struct OfficeDraw {
+    var id: String
     var image: CGImage
     var rect: CGRect
     var alpha: CGFloat = 1
 }
 
-/// A person you can point at and click: where it is on screen and what it says.
-struct OfficeFigure: Identifiable {
+/// A person you can point at and click: where it is on screen. Texts are made only when asked, not every frame.
+struct OfficeFigure {
     var id: String
     var session: Session
+    var place: OfficePlace
+    var walking: Bool
     /// The middle of the figure, in points.
     var center: CGPoint
     var helper: Bool
-    var tag: String
-    var tooltip: String
-    var spoken: String
+    var size: CGSize { helper ? CGSize(width: 18, height: 16) : CGSize(width: 28, height: 30) }
+    var hitRect: CGRect { CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height) }
 }
 
 struct OfficeFrame {
@@ -409,9 +409,11 @@ struct OfficeFrame {
     var figures: [OfficeFigure] = []
 }
 
-/// What the office looks like at time `t`: built outside the view so the view builder stays simple.
+/// What the office looks like at time `t`: one list of images for the window's layers and for still pictures.
 struct OfficeScene {
     var sessions: [Session] = []
+    /// Sessions no longer shown whose employee is still walking out.
+    var departing: [Session] = []
     var walkers: [OfficeDirector.Walker] = []
     var desks: [String: Int] = [:]
     var tray: [Bool] = []
@@ -426,7 +428,8 @@ struct OfficeScene {
         func rect(_ x: Double, _ y: Double, _ image: CGImage, pixel: CGFloat = OfficeLayout.scale) -> CGRect {
             CGRect(x: CGFloat(x) * s, y: CGFloat(y) * s, width: CGFloat(image.width) * pixel, height: CGFloat(image.height) * pixel)
         }
-        let byKey = Dictionary(sessions.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        var byKey = Dictionary(departing.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
+        for session in sessions { byKey[session.key] = session }
         var items: [Item] = []
         var signs: [OfficeDraw] = []
         var figures: [OfficeFigure] = []
@@ -437,62 +440,53 @@ struct OfficeScene {
         for walker in walkers where !walker.isHelper && !walker.walking(at: t) {
             if case .desk(let d) = walker.place, byKey[walker.key]?.state != .idle { lit.insert(d) }
         }
-        // Furniture.
+        // Furniture people sit behind or walk in front of; chairs, the sofa and other things always behind people are in the room.
         for d in 0..<OfficePlan.desks {
-            let p = OfficePlan.seat(d)
-            let desk = OfficeArt.desk(d, on: lit.contains(d)), chair = OfficeArt.chair()
-            add(p.y - 1, p.x, [OfficeDraw(image: chair, rect: rect(p.x - 5, p.y - 11, chair))])
-            add(p.y + 6, p.x, [OfficeDraw(image: desk, rect: rect(p.x - 11, p.y - 6, desk))])
+            let p = OfficePlan.seat(d), desk = OfficeArt.desk(d, on: lit.contains(d))
+            add(p.y + 6, p.x, [OfficeDraw(id: "desk\(d)", image: desk, rect: rect(p.x - 11, p.y - 6, desk))])
         }
-        let bossChair = OfficeArt.bossChair(), bossDesk = OfficeArt.bossDesk()
+        let bossDesk = OfficeArt.bossDesk()
         let visitors = walkers.contains { if case .boss = $0.place { return !$0.walking(at: t) }; return false }
         let boss = OfficeArt.boss(lookingDown: visitors)
-        add(54, 30, [OfficeDraw(image: bossChair, rect: rect(22, 42, bossChair))])
-        add(56, 30, [OfficeDraw(image: boss, rect: rect(22, 44, boss))])
-        add(62, 30, [OfficeDraw(image: bossDesk, rect: rect(12, 50, bossDesk))])
+        add(56, 30, [OfficeDraw(id: "boss", image: boss, rect: rect(22, 44, boss))])
+        add(62, 30, [OfficeDraw(id: "bossDesk", image: bossDesk, rect: rect(12, 50, bossDesk))])
         // Reports in the tray, a pixel each, up to six in the stack.
         for (i, failed) in tray.prefix(6).enumerated() {
             let sheet = OfficeArt.paper(failed)
-            signs.append(OfficeDraw(image: sheet, rect: rect(39 + Double(i % 2), 53.0 - Double(i), sheet)))
+            signs.append(OfficeDraw(id: "tray\(i)", image: sheet, rect: rect(39 + Double(i % 2), 53.0 - Double(i), sheet)))
         }
         let table = OfficeArt.meetingTable()
-        add(64, 119, [OfficeDraw(image: table, rect: rect(82, 50, table))])
+        add(64, 119, [OfficeDraw(id: "table", image: table, rect: rect(82, 50, table))])
         for (i, x) in OfficePlan.meetingX.enumerated() {
             let chair = OfficeArt.chair()
-            add(53, x, [OfficeDraw(image: chair, rect: rect(x - 5, 43, chair))])
-            add(76, x + Double(i) * 0.01, [OfficeDraw(image: chair, rect: rect(x - 5, 66, chair))])
-        }
-        let sofa = OfficeArt.sofa()
-        add(40, 215, [OfficeDraw(image: sofa, rect: rect(194, 28, sofa))])
-        for (i, x) in [199.0, 221].enumerated() {
-            let bag = OfficeArt.beanBag(i == 1)
-            add(79, x, [OfficeDraw(image: bag, rect: rect(x, 73, bag))])
+            add(76, x, [OfficeDraw(id: "meetingChair\(i)", image: chair, rect: rect(x - 5, 66, chair))])
         }
 
         // People.
-        let reduce = !motion
         for walker in walkers {
             guard let session = byKey[walker.session] else { continue }
+            let key = walker.key
             let hat = SessionStore.hat(for: session.id, count: SessionMascot.hats.count)
             let walking = walker.walking(at: t)
             let point = walker.position(at: t)
             let spot = OfficePlan.spot(walker.place)
             let facing = walking ? (walker.trip?.facing(at: t) ?? .down) : spot.facing
             let seated = !walking && spot.seated
-            let bob = walking && Int((walker.trip?.walked(at: t) ?? 0) / 4) % 2 == 1 ? -1.0 : 0
+            let step = Int((walker.trip?.walked(at: t) ?? 0) / 4)
+            let bob = walking && step % 2 == 1 ? -1.0 : 0
             if walker.isHelper {
                 let dissolve = walker.vanishing.map { min(5, Int((t - $0) / (OfficeDirector.vanishTime / 5)) + 1) } ?? 0
                 let image = OfficeArt.helper(hat: hat, facing: facing, dissolve: dissolve)
-                // Seated helpers sit up so their eyes clear the table; they nod as they talk.
-                // Behind the table they sit up so their eyes clear it; in front of it their heads clear the chair backs.
+                // Behind the table helpers sit up so their eyes clear it; in front of it their heads clear the chair backs.
+                // They nod as they talk.
                 var lift = seated ? (facing == .down ? 2.0 : 5) : 0
-                if !walking && motion, Int(t / SessionLook.tick + Double(hat + walker.key.count)) % 4 == 0 { lift += 1 }
+                if !walking && motion, Int(t / SessionLook.tick + Double(hat + key.count)) % 4 == 0 { lift += 1 }
                 var draws: [OfficeDraw] = []
-                if !seated { draws.append(OfficeDraw(image: OfficeArt.shadow, rect: rect(point.x - 5, point.y - 1, OfficeArt.shadow), alpha: 0.7)) }
-                draws.append(OfficeDraw(image: image, rect: rect(point.x - 4, point.y - 7 - lift + bob, image)))
+                if !seated { draws.append(OfficeDraw(id: "shadow:" + key, image: OfficeArt.shadow, rect: rect(point.x - 5, point.y - 1, OfficeArt.shadow), alpha: 0.7)) }
+                draws.append(OfficeDraw(id: "w:" + key, image: image, rect: rect(point.x - 4, point.y - 7 - lift + bob, image)))
                 add(point.y, point.x, draws)
-                figures.append(OfficeFigure(id: walker.key, session: session, center: CGPoint(x: point.x * Double(s), y: (point.y - 4) * Double(s)),
-                                            helper: true, tag: "", tooltip: SessionStore.tooltip(session, agents: agents[session.key] ?? 0), spoken: ""))
+                figures.append(OfficeFigure(id: key, session: session, place: walker.place, walking: walking,
+                                            center: CGPoint(x: point.x * Double(s), y: (point.y - 4) * Double(s)), helper: true))
                 continue
             }
             var look = SessionLook.of(session, moment: moments[session.key], tool: running[session.key], now: t, motion: motion)
@@ -500,7 +494,7 @@ struct OfficeScene {
             if walking {
                 look.lift = 1; look.typing = .none; look.armUp = false; look.eyesClosed = false; look.awake = 1; look.hint = .none
                 look.cursor = true; look.cursorShift = 0
-                if session.provider == .claude { look.legs = Int((walker.trip?.walked(at: t) ?? 0) / 4) % 2 == 0 ? .leftUp : .rightUp }
+                if session.provider == .claude { look.legs = step % 2 == 0 ? .leftUp : .rightUp }
             }
             var rows = SessionMascot.pose(session.provider, look: look, lookUp: false, outfit: SessionOutfit.of(session.id))
             rows = OfficeArt.turn(rows, facing)
@@ -515,33 +509,31 @@ struct OfficeScene {
             if soft && session.provider == .claude { dy += 2 }
             let top = point.y - 12 + dy, left = point.x - 8 + Double(look.shake)
             var draws: [OfficeDraw] = []
-            if !seated { draws.append(OfficeDraw(image: OfficeArt.shadow, rect: rect(point.x - 5, point.y - 1, OfficeArt.shadow))) }
-            draws.append(OfficeDraw(image: image, rect: rect(left, top, image)))
+            if !seated { draws.append(OfficeDraw(id: "shadow:" + key, image: OfficeArt.shadow, rect: rect(point.x - 5, point.y - 1, OfficeArt.shadow))) }
+            draws.append(OfficeDraw(id: "w:" + key, image: image, rect: rect(left, top, image)))
             // A report in hand on the way to the tray.
             if case .inbox = walker.place, session.unseen == true {
                 let sheet = OfficeArt.paper(session.outcome == .failed)
-                draws.append(OfficeDraw(image: sheet, rect: rect(point.x + (facing == .left ? -9 : 5), point.y - 6, sheet)))
+                draws.append(OfficeDraw(id: "report:" + key, image: sheet, rect: rect(point.x + (facing == .left ? -9 : 5), point.y - 6, sheet)))
             }
             add(point.y, point.x, draws)
-            signs += self.signs(session, look: look, walker: walker, walking: walking, at: point, top: top, t: t, reduce: reduce)
-            figures.append(OfficeFigure(id: walker.key, session: session, center: CGPoint(x: point.x * Double(s), y: (point.y - 6) * Double(s)),
-                                        helper: false, tag: OfficeScene.tag(session, now: t), tooltip: SessionStore.tooltip(session, agents: agents[session.key] ?? 0),
-                                        spoken: SessionStore.spokenLabel(session, agents: agents[session.key] ?? 0, now: t) + ", " + OfficePlan.spokenPlace(walker.place, walking: walking)))
+            signs += self.signs(session, look: look, walker: walker, walking: walking, at: point, top: top, t: t)
+            figures.append(OfficeFigure(id: key, session: session, place: walker.place, walking: walking,
+                                        center: CGPoint(x: point.x * Double(s), y: (point.y - 6) * Double(s)), helper: false))
         }
         // "+N" over a meeting with more helpers than are drawn.
         for (key, count) in agents where count > OfficeDirector.shownHelpers {
             guard let last = walkers.first(where: { $0.key == key + "#\(OfficeDirector.shownHelpers - 1)" }) else { continue }
             let p = last.position(at: t), badge = OfficeArt.label("+\(count - OfficeDirector.shownHelpers)", OfficeArt.orange)
-            signs.append(OfficeDraw(image: badge, rect: rect(p.x + 3, p.y - 13, badge, pixel: 1)))
+            signs.append(OfficeDraw(id: "badge:" + key, image: badge, rect: rect(p.x + 3, p.y - 13, badge, pixel: 1)))
         }
         // The clock and the coffee machine.
         let calendar = Calendar.current, date = Date(timeIntervalSince1970: t)
         let clock = OfficeArt.clock(hour: calendar.component(.hour, from: date), minute: calendar.component(.minute, from: date))
-        signs.append(OfficeDraw(image: clock, rect: rect(52, 6, clock)))
-        let coffee = walkers.contains { $0.place == .lounge(0) && !$0.walking(at: t) && !$0.isHelper }
-        if coffee && motion {
+        signs.append(OfficeDraw(id: "clock", image: clock, rect: rect(52, 6, clock)))
+        if motion, walkers.contains(where: { $0.place == .lounge(0) && !$0.walking(at: t) && !$0.isHelper }) {
             let steam = OfficeArt.steam(Int(t / SessionLook.tick))
-            signs.append(OfficeDraw(image: steam, rect: rect(174, 20, steam)))
+            signs.append(OfficeDraw(id: "steam", image: steam, rect: rect(174, 20, steam)))
         }
 
         items.sort { $0.base != $1.base ? $0.base < $1.base : $0.x < $1.x }
@@ -552,48 +544,67 @@ struct OfficeScene {
     }
 
     /// Over a person's head: the running tool or the check and "!" of Sessions, z's while asleep, "?" for a silent session,
-    /// a bubble while waiting for you (red once it is starving), the light of an unseen result.
+    /// a bubble while waiting for you (red once it is starving), the light of an unseen result. Icons use 1 pt pixels.
     private func signs(_ session: Session, look: SessionLook, walker: OfficeDirector.Walker, walking: Bool, at point: OfficePoint,
-                       top: Double, t: TimeInterval, reduce: Bool) -> [OfficeDraw] {
-        let s = OfficeLayout.scale
-        func at(_ x: Double, _ y: Double, _ image: CGImage) -> OfficeDraw {
-            OfficeDraw(image: image, rect: CGRect(x: CGFloat(x) * s, y: CGFloat(y) * s, width: CGFloat(image.width), height: CGFloat(image.height)))
+                       top: Double, t: TimeInterval) -> [OfficeDraw] {
+        let s = OfficeLayout.scale, key = walker.key
+        func at(_ id: String, _ x: Double, _ y: Double, _ image: CGImage) -> OfficeDraw {
+            OfficeDraw(id: id + ":" + key, image: image, rect: CGRect(x: CGFloat(x) * s, y: CGFloat(y) * s, width: CGFloat(image.width), height: CGFloat(image.height)))
         }
         var out: [OfficeDraw] = []
         if walker.place.isQueue && !walking {
             let starving = t - session.changed >= 300
-            out.append(at(point.x - 2.5, top - 6, OfficeArt.bubble(starving ? OfficeArt.red : OfficeArt.orange)))
+            out.append(at("bubble", point.x - 2.5, top - 6, OfficeArt.bubble(starving ? OfficeArt.red : OfficeArt.orange)))
             return out
         }
         guard !walking else { return out }
         let x = point.x + 7, y = top + 1
         switch look.hint {
         case .none: break
-        case .check: out.append(at(x, y, OfficeSprites.icon("check", SessionMascot.check, OfficeArt.green)))
-        case .tool(let kind): out.append(at(x, y, OfficeSprites.icon("tool\(kind)", SessionMascot.tools[kind] ?? [], 0xB4B9C0)))
-        case .alert: out.append(at(x, y, OfficeSprites.icon("alert", SessionMascot.alert, OfficeArt.red)))
-        case .question: out.append(at(x, y, OfficeSprites.icon("question", SessionMascot.question, 0x8A9098)))
+        case .check: out.append(at("hint", x, y, OfficeSprites.icon("check", SessionMascot.check, OfficeArt.green)))
+        case .tool(let kind): out.append(at("hint", x, y, OfficeSprites.icon("tool\(kind)", SessionMascot.tools[kind] ?? [], 0xB4B9C0)))
+        case .alert: out.append(at("hint", x, y, OfficeSprites.icon("alert", SessionMascot.alert, OfficeArt.red)))
+        case .question: out.append(at("hint", x, y, OfficeSprites.icon("question", SessionMascot.question, 0x8A9098)))
         case .sleep(let depth):
-            for i in 0..<depth { out.append(at(x + Double(i) * 2.5, y - Double(i) * 3, OfficeSprites.icon("zed", SessionMascot.zed, 0x8A9098))) }
+            for i in 0..<depth { out.append(at("zed\(i)", x + Double(i) * 2.5, y - Double(i) * 3, OfficeSprites.icon("zed", SessionMascot.zed, 0x8A9098))) }
         }
         if look.light == .unseen || look.light == .failed {
-            let light = OfficeSprites.image("light|\(look.light == .failed)", (2, 2)) { c in c.fill(0, 0, 2, 2, look.light == .failed ? OfficeArt.red : OfficeArt.green) }
-            out.append(OfficeDraw(image: light, rect: CGRect(x: CGFloat(point.x - 1) * s, y: CGFloat(top - 3) * s, width: 2 * s, height: 2 * s)))
+            let failed = look.light == .failed
+            let light = OfficeSprites.image("light|\(failed)", (2, 2)) { c in c.fill(0, 0, 2, 2, failed ? OfficeArt.red : OfficeArt.green) }
+            out.append(OfficeDraw(id: "light:" + key, image: light, rect: CGRect(x: CGFloat(point.x - 1) * s, y: CGFloat(top - 3) * s, width: 2 * s, height: 2 * s)))
         }
         return out
     }
 
-    /// The name tag shown under the pointer: the title or folder, and the status.
-    static func tag(_ session: Session, now: TimeInterval) -> String {
+    /// The name tag under the pointer: the title or folder, the status, and what the Sessions tooltip adds (context, helpers).
+    func tag(_ figure: OfficeFigure, now: TimeInterval) -> String {
+        let session = figure.session
         let name = session.title ?? session.name
-        let short = name.count > 28 ? String(name.prefix(27)) + "…" : name
-        return short + "\n" + SessionStore.status(session, now: now)
+        var lines = [name.count > 30 ? String(name.prefix(29)) + "…" : name, SessionStore.status(session, now: now)]
+        var extra: [String] = []
+        if let context = SessionContext.text(session) { extra.append(context) }
+        if let helpers = SessionStore.agentsText(agents[session.key] ?? 0) { extra.append(helpers) }
+        if !extra.isEmpty { lines.append(extra.joined(separator: " · ")) }
+        return lines.joined(separator: "\n")
+    }
+    /// What VoiceOver says about a person: the Sessions label and where the person is.
+    func spoken(_ figure: OfficeFigure, now: TimeInterval) -> String {
+        SessionStore.spokenLabel(figure.session, agents: agents[figure.session.key] ?? 0, now: now) + ", " + OfficePlan.spokenPlace(figure.place, walking: figure.walking)
+    }
+    /// Fast steps while someone walks or a moment plays; the steps of the Sessions window otherwise,
+    /// and a little quicker while helpers talk or the coffee steams.
+    func clock(busyUntil: TimeInterval, motion: Bool, now: TimeInterval) -> (fastUntil: TimeInterval, step: TimeInterval) {
+        var clock = SessionLook.clock(sessions, moments: moments, running: running, now: now, motion: motion)
+        guard motion else { return clock }
+        if busyUntil > now { clock.fastUntil = max(clock.fastUntil, busyUntil) }
+        if walkers.contains(where: { $0.isHelper || $0.place == .lounge(0) }) { clock.step = min(clock.step, SessionLook.tick) }
+        return clock
     }
 }
 
-// MARK: - Views
+// MARK: - Still pictures
 
-/// The room behind everyone: floors, walls and things nobody walks behind. Redrawn only when the hour or the window changes.
+/// The room behind everyone: floors, walls and things nobody walks behind.
 struct OfficeRoomView: View {
     let hour: Int
     var body: some View {
@@ -632,7 +643,8 @@ struct OfficeDrawingView: View {
     }
 }
 
-/// The office at one moment, without buttons: for README pictures and checks of the drawing.
+/// The office at one moment, for README pictures and checks of the drawing. The window itself is OfficeWindowView, built from
+/// the same frame with Core Animation layers.
 struct OfficeStill: View {
     var scene: OfficeScene
     var at: TimeInterval
@@ -645,111 +657,5 @@ struct OfficeStill: View {
         .frame(width: OfficeLayout.size.width, height: OfficeLayout.size.height)
         .background(Color(rgb: OfficeArt.void))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-}
-
-/// A person as a button: the name tag shows under the pointer, a white frame flashes on click.
-private struct OfficeFigureButton: View {
-    let figure: OfficeFigure
-    let open: (Session) -> Void
-    private let hovered = State(initialValue: false)
-    private let flash = State(initialValue: false)
-    var body: some View {
-        let size = figure.helper ? CGSize(width: 18, height: 16) : CGSize(width: 28, height: 30)
-        Button {
-            flash.wrappedValue = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { flash.wrappedValue = false }
-            open(figure.session)
-        } label: {
-            RoundedRectangle(cornerRadius: 3)
-                .strokeBorder(flash.wrappedValue ? Color(rgb: 0xE6E8EB) : .clear, lineWidth: 1.5)
-                .contentShape(Rectangle())
-                .frame(width: size.width, height: size.height)
-        }
-        .buttonStyle(.plain)
-        .onHover { hovered.wrappedValue = $0 }
-        .overlay(alignment: .bottom) {
-            if hovered.wrappedValue && !figure.tag.isEmpty {
-                Text(figure.tag)
-                    .font(.system(size: 9, design: .monospaced)).foregroundColor(Color(rgb: 0xE6E8EB))
-                    .multilineTextAlignment(.center).lineLimit(2).fixedSize()
-                    .padding(.horizontal, 5).padding(.vertical, 3)
-                    .background(RoundedRectangle(cornerRadius: 3).fill(Color(rgb: 0x15161A).opacity(0.92)))
-                    .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(Color(rgb: 0x3A3D42), lineWidth: 1))
-                    .offset(OfficeFigureButton.tagOffset(figure, size: size))
-                    .allowsHitTesting(false)
-            }
-        }
-        .help(figure.tooltip)
-        .accessibilityLabel(figure.spoken)
-        .accessibilityHidden(figure.helper)
-    }
-    /// Above the figure, kept inside the window: near an edge the tag moves in, near the top it goes below the figure.
-    static func tagOffset(_ figure: OfficeFigure, size: CGSize) -> CGSize {
-        let longest = CGFloat(figure.tag.split(separator: "\n").map(\.count).max() ?? 0)
-        let half = longest * 2.8 + 8, height: CGFloat = 32
-        let x = min(max(figure.center.x, half + 4), OfficeLayout.size.width - half - 4) - figure.center.x
-        let above = figure.center.y - size.height / 2 - height > 4
-        return CGSize(width: x, height: above ? -size.height - 2 : height + 4)
-    }
-}
-
-/// The first click on a person opens the session even when Limitwick is not the active app.
-final class OfficeHostingView: NSHostingView<OfficeView> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
-struct OfficeView: View {
-    var scene = OfficeScene()
-    /// False while other windows cover the whole window: nothing moves and the clock keeps its idle step.
-    var visible = true
-    var hour = 12
-    var busyUntil: TimeInterval = 0
-    var open: (Session) -> Void = { _ in }
-    var markAllSeen: () -> Void = {}
-    var hide: () -> Void = {}
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        let motion = !reduceMotion && visible
-        let clock = OfficeView.clock(scene, busyUntil: busyUntil, motion: motion)
-        ZStack(alignment: .topLeading) {
-            OfficeRoomView(hour: hour)
-            TimelineView(SessionClock(fastUntil: clock.fastUntil, step: clock.step, fast: 1.0 / 30)) { context in
-                let frame = scene.frame(at: context.date.timeIntervalSince1970, motion: motion)
-                ZStack(alignment: .topLeading) {
-                    OfficeDrawingView(draws: frame.draws)
-                    ForEach(frame.figures) { figure in
-                        OfficeFigureButton(figure: figure, open: open).position(figure.center)
-                    }
-                }
-            }
-            if scene.sessions.isEmpty {
-                Text("Sessions from the last 24 hours work here. They need the activity hooks from Settings.")
-                    .font(.system(size: 11, design: .monospaced)).foregroundColor(Color(rgb: 0x9AA0A8))
-                    .multilineTextAlignment(.center).frame(width: 300)
-                    .padding(8).background(RoundedRectangle(cornerRadius: 4).fill(Color(rgb: 0x15161A).opacity(0.85)))
-                    .position(x: OfficeLayout.size.width / 2, y: 152 * OfficeLayout.scale)
-                    .allowsHitTesting(false)
-            }
-        }
-        .frame(width: OfficeLayout.size.width, height: OfficeLayout.size.height)
-        .background(SessionWindowDrag())
-        .background(Color(rgb: OfficeArt.void))
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .contextMenu {
-            Button("Mark All as Seen", action: markAllSeen).disabled(!scene.sessions.contains { $0.unseen != nil })
-            Button("Hide Office", action: hide)
-        }
-    }
-    /// Fast steps while someone walks or a moment plays; the steps of the Sessions window otherwise,
-    /// and a little quicker while helpers talk or the coffee steams.
-    static func clock(_ scene: OfficeScene, busyUntil: TimeInterval, motion: Bool) -> (fastUntil: TimeInterval, step: TimeInterval) {
-        let now = Date().timeIntervalSince1970
-        var clock = SessionLook.clock(scene.sessions, moments: scene.moments, running: scene.running, now: now, motion: motion)
-        guard motion else { return clock }
-        if busyUntil > now { clock.fastUntil = max(clock.fastUntil, busyUntil) }
-        let talking = scene.walkers.contains { $0.isHelper || $0.place == .lounge(0) }
-        if talking { clock.step = min(clock.step, SessionLook.tick) }
-        return clock
     }
 }
