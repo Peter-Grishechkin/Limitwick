@@ -2,6 +2,27 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <item>
+      <title>Limitwick 2.11.0</title>
+      <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- New **Office** window: the sessions of the Sessions window as employees of a pixel office seen from above. Choose **Show Office** in the menu. Each employee walks to the place that fits what its session does:
+  - working: at its own desk, typing, with the tool&amp;#x27;s icon beside the head;
+  - waiting for your permission: in front of the boss&amp;#x27;s desk with a question bubble that turns red after five minutes; when three are there, the next ones sit on the bench by the door;
+  - running subagents: in the meeting room with up to three small helpers in the session&amp;#x27;s hat colour, `+N` for more. Several sessions can meet at once, each in its own run of chairs; when the table is full, the next group gathers at the whiteboard, then around its own desk;
+  - a turn that finishes while you watch: a jump and a check, then a report to the tray on the boss&amp;#x27;s desk (green, red for a failed turn) and a rest in the lounge. The sheet stays in the tray until you open the session or choose **Mark All as Seen**.
+- New sessions come in through the door and sessions that leave the list walk out. When the window opens, everyone is already in place.
+- Click an employee to open its session, hover for its name, status, context and helpers, right-click for **Mark All as Seen** and **Hide Office**, drag the window by the floor.
+- The Office window is drawn with Core Animation layers. In our measurements it used about 4–5% CPU while someone walked and under 1% otherwise; it does not animate while hidden or covered.
+- The Settings section **Sessions window** is now **Sessions and Office windows**: its position and the number of sessions apply to both windows.&lt;/div&gt;</description>
+      <sparkle:version>2.11.0</sparkle:version>
+      <sparkle:shortVersionString>2.11.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <pubDate>Fri, 04 Dec 2026 11:53:59 +0000</pubDate>
+      <enclosure url="https://github.com/Peter-Grishechkin/Limitwick/releases/download/v2.11.0/Limitwick-2.11.0-macOS-Apple-Silicon.zip" sparkle:edSignature="WkIKpx/asZ4Ax/L5nL1SboeNvdz1SCgkUA0NUu4jr16lVJ7aovdEQFk0ME0/zd9MeabsEuAa0yLwDS9L7MtXDQ==" length="4209322" type="application/octet-stream" />
+      <link>https://github.com/Peter-Grishechkin/Limitwick/releases/tag/v2.11.0</link>
+      <sparkle:informationalUpdate>
+        <sparkle:belowVersion>2.0.0</sparkle:belowVersion>
+      </sparkle:informationalUpdate>
+    </item>
+    <item>
       <title>Limitwick 2.10.0</title>
       <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- A Claude tile in the Sessions window shows how many subagents are at work for its session: an orange figure with a number in the top-left corner. Subagents that keep running in the background stay counted after the session&amp;#x27;s own turn is done. Hover over the tile for the same in words, for example `2 agents running`; VoiceOver reads it too.
 - A `claude` started inside a Claude app session, such as `claude -p` in its shell, no longer gets its own tile with the title of that session. It counts on that session&amp;#x27;s tile instead. Finished duplicates saved by earlier versions are removed ([#19](https://github.com/Peter-Grishechkin/Limitwick/issues/19)).
