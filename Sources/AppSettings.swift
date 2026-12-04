@@ -38,7 +38,8 @@ final class AppSettings {
     }
     var desktopVisible: Bool { get { defaults.bool(forKey: "desktopVisible") } set { defaults.set(newValue, forKey: "desktopVisible") } }
     var sessionsVisible: Bool { get { defaults.bool(forKey: "sessionsVisible") } set { defaults.set(newValue, forKey: "sessionsVisible") } }
-    /// The Sessions window sits on the desktop under other windows instead of above them.
+    var officeVisible: Bool { get { defaults.bool(forKey: "officeVisible") } set { defaults.set(newValue, forKey: "officeVisible") } }
+    /// The Sessions and Office windows sit on the desktop under other windows instead of above them.
     var sessionsOnDesktop: Bool { get { defaults.bool(forKey: "sessionsOnDesktop") } set { defaults.set(newValue, forKey: "sessionsOnDesktop") } }
     /// Tiles in the Sessions window: 4, 8 or 16.
     var sessionsLimit: Int {

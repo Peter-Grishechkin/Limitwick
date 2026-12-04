@@ -121,6 +121,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
     var sessionsWindow: NSWindow?
     var sessionsTimer: Timer?
     var sessionsHistoryScanned: TimeInterval = 0
+    let officeHost = OfficeHostingView(rootView: OfficeView())
+    var officeWindow: NSWindow?
+    let officeDirector = OfficeDirector()
+    /// Moves people on whose next step depends only on time: the end of a jump, the pause after arriving.
+    var officeTimer: Timer?
+    var officeHour = -1
     /// Claude tiles with a context read already scheduled, and the transcript each one was found in.
     var contextReads: Set<String> = []
     var contextFiles: [String: URL] = [:]
@@ -220,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake(_:)), name: NSWorkspace.didWakeNotification, object: nil)
         if settings.desktopVisible { showDesktopWindow() }
         if settings.sessionsVisible { showSessionsWindow() }
+        if settings.officeVisible { showOfficeWindow() }
         for source in WidgetSource.allCases {
             var snapshot = WidgetSnapshot.read(source) ?? WidgetSnapshot.migrate(source) ?? WidgetSnapshot()
             snapshot.state = snapshot.hasData ? .stale : .waiting
@@ -348,7 +355,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
         layoutStatusBars(); claudeActivityIcon.show(settings.providers.includesClaude ? state : nil); updateStatusAccessibility()
         hookStatus?.stringValue = hookStatusText
     }
-    @objc func accessibilityDisplayChanged(_ notification: Notification) { activityIcon.show(activityState); claudeActivityIcon.show(claudeActivityState) }
+    @objc func accessibilityDisplayChanged(_ notification: Notification) {
+        activityIcon.show(activityState); claudeActivityIcon.show(claudeActivityState)
+        // Reduce Motion seats everyone in the office at once.
+        syncOffice()
+    }
     func checkUpdateInformation() {
         updateCheckTimer?.invalidate()
         let updater = updaterController.updater
@@ -527,7 +538,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         terminating = true
         widgetDiscoveryTimer?.invalidate()
-        refreshCoordinator.stop(); claudeCoordinator.stop(); ageTimer?.invalidate(); updateCheckTimer?.invalidate(); sessionsTimer?.invalidate()
+        refreshCoordinator.stop(); claudeCoordinator.stop(); ageTimer?.invalidate(); updateCheckTimer?.invalidate(); sessionsTimer?.invalidate(); officeTimer?.invalidate()
         activity.stop(); claudeActivity.stop(); listener.cancel()
     }
     func updateAge() { updatePresentation() }
