@@ -27,6 +27,7 @@ https://github.com/user-attachments/assets/46214406-0869-4078-9463-29192c8ed6ae
 
 - **Limits at a glance.** Two bars per service in the menu bar: the five-hour limit on top, the weekly one below. Click for percentages and reset times.
 - **Sessions.** Your Codex and Claude Code sessions of the last 24 hours as pixel mascots that work, wait for you, finish and fail. Click one to open it.
+- **Office.** The same sessions as employees of a pixel office: at their desks while they work, at the boss's desk while they wait for you, in the meeting room with their subagents, in the lounge when done.
 - **Activity.** An animation next to the bars while Codex or Claude Code is working or running a tool.
 - **Four themes** in light and dark, a Picture-in-Picture window and 16 desktop widgets.
 - **Alerts** for low quota and confirmed resets, both optional.
@@ -111,7 +112,7 @@ Each service is a pair of bars: the five-hour limit on top, the weekly limit bel
 
 **Click** the icon for the panel: the percentage left, the time to each reset ("RST 3d 4h") with the local reset time under it, and a footer with the age of the data. If the last refresh failed, the card dims, the footer says "Previous data" and the error appears under the card.
 
-**Right-click** for the menu: **Refresh** (⌘R), **Show Picture-in-Picture**, **Show Sessions**, **Settings…** (⌘,), **About Limitwick**, **Check for Updates…** and **Quit** (⌘Q).
+**Right-click** for the menu: **Refresh** (⌘R), **Show Picture-in-Picture**, **Show Sessions**, **Show Office**, **Settings…** (⌘,), **About Limitwick**, **Check for Updates…** and **Quit** (⌘Q).
 
 ## Sessions
 
@@ -131,9 +132,21 @@ Every mascot wears a hat, and about two in three also wear sunglasses or a monoc
 - **The frame of a Claude tile** shows how full the session's context window is: 20 segments light up clockwise from the top-left corner, so each side is a quarter of the window. Orange while the session works or waits for you, grey once it is done. Hover over a tile for the count, such as `context 211k of 1M (21%)`. Current Claude models have a 1M window: a session at 200k tokens lights 4 segments, the top side holds 250k. Codex tiles keep a plain frame for now: Limitwick does not read Codex token counts yet.
 - **Click a tile** to open the session: a Claude app session opens in the app, a terminal session brings its terminal to the front. Opening a session, a new prompt in it or **Mark All as Seen** (right-click the window) turns its green or red light off. A Claude app session also counts as opened when you switch to it in the Claude app after the turn ends: the light goes off within 15 seconds. If you were already in that session when the turn ended, the light still comes on. For terminal sessions the window cannot tell whether you already read the answer.
 - **An orange figure with a number** in the top-left corner of a Claude tile counts the subagents at work for the session, including those still running in the background after its turn is done. Hover for the same in words, such as `2 agents running`. A `claude` started inside a Claude app session, such as `claude -p`, has no tile of its own and counts here too.
-- **Drag** the window by the space between tiles. In **Settings → Sessions window** choose **Above all windows** or **On the desktop**, and 4, 8 or 16 tiles.
+- **Drag** the window by the space between tiles. In **Settings → Sessions and Office windows** choose **Above all windows** or **On the desktop**, and 4, 8 or 16 tiles.
 - **Reduce motion** in macOS Accessibility settings keeps every tile in one still pose. Tiles also stop while other windows cover the whole window.
 - Live states come from the [activity hooks](#activity-indicator). Earlier sessions are read from local Claude and Codex session files when the window opens and every five minutes. Codex hooks do not report permission prompts, so only Claude tiles wait for you.
+
+## Office
+
+**Show Office** opens a pixel office seen from above, where the sessions of the Sessions window are employees. They walk to the place that fits what the session does, taking their time on the way:
+
+- **Working:** at the session's own desk, typing, with the tool's icon beside the head. Each session keeps its desk.
+- **Waiting for your permission:** in front of the boss's desk with an orange question bubble, red after five minutes. When three are already there, the next ones sit on the bench by the door, then stand in the corridor.
+- **With subagents:** in the meeting room, with up to three small helpers in the session's hat colour; more show as `+N`. Several sessions meet at once, each group in its own run of chairs; when the table is full, the next group gathers at the whiteboard in the corridor, then around the session's desk.
+- **Turn finished while you watch:** a jump and a check at the desk, then the employee takes a report to the tray on the boss's desk (a green sheet, red for a failed turn) and goes to the lounge. The sheet stays in the tray until you open the session or choose **Mark All as Seen**.
+- **Done:** in the lounge, asleep. The six most recent rest there; others doze at their desks.
+
+New sessions come in through the door on the right, and sessions that leave the list walk out. When the window opens, everyone is already in place. **Click** an employee or one of its helpers to open the session, **hover** for its name, status, context and helpers, **right-click** for **Mark All as Seen** and **Hide Office**, and **drag** the window by the floor. The position and the number of sessions are the Sessions window's settings. With **Reduce motion**, or while other windows cover the whole window, people go straight to their places without walking.
 
 ## Activity indicator
 
@@ -177,7 +190,7 @@ Choose a theme and **Light**, **Dark** or **Auto** in **Settings → Appearance*
 | --- | --- |
 | **AI services** | **Show limits:** Codex, Claude or Both. **Install Claude Code…** or **Sign in to Claude…** when needed. With Both, **Settings for** picks the service the sections below apply to. |
 | **Appearance** | Theme, mode and the activity animation in the menu bar. |
-| **Sessions window** | Position and the number of tiles. |
+| **Sessions and Office windows** | Position of both windows and how many sessions they show. |
 | **Low quota** | **Warn below**, 1–99%, 20% by default. Below it the bars and cards turn red, even with notifications off. |
 | **Notifications** | **Low remaining quota**, **Confirmed quota reset** and a link to macOS notification settings. |
 
