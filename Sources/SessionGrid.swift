@@ -231,7 +231,7 @@ enum SessionMascot {
     }
 }
 
-private extension Color {
+extension Color {
     init(rgb: UInt32) { self.init(red: Double(rgb >> 16 & 0xFF) / 255, green: Double(rgb >> 8 & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255) }
     static let sessionOrange = Color(rgb: 0xF0702E)
     static let sessionGreen = Color(rgb: 0x5BD16B)
@@ -267,27 +267,34 @@ struct SessionMascotView: View {
     /// Accessories keep their colours, like the hat did.
     private static let dither = [[0.125, 0.625], [0.875, 0.375]]
     private func color(_ mark: Character, awake: Bool) -> Color {
-        let hatColor = SessionMascot.hats[hat % SessionMascot.hats.count]
+        Color(rgb: SessionMascot.rgb(mark, provider: provider, hat: hat, awake: awake))
+    }
+}
+
+extension SessionMascot {
+    /// The colour of one mascot pixel; the Office window draws the same mascots.
+    static func rgb(_ mark: Character, provider: SessionProvider, hat: Int, awake: Bool) -> UInt32 {
+        let hatColor = hats[hat % hats.count]
         switch mark {
-        case "H": return Color(rgb: hatColor)
+        case "H": return hatColor
         // The shade of the hat colour: three quarters of each channel.
-        case "h": return Color(red: Double(hatColor >> 16 & 0xFF) * 0.75 / 255, green: Double(hatColor >> 8 & 0xFF) * 0.75 / 255, blue: Double(hatColor & 0xFF) * 0.75 / 255)
-        case "K": return Color(rgb: 0x34373E)
-        case "k": return Color(rgb: 0x5A5F69)
-        case "W": return Color(rgb: 0xF4F5F7)
-        case "B": return Color(rgb: 0x737983)
-        case "L": return Color(rgb: 0x2E3340)
-        case "g": return Color(rgb: 0x7A8496)
-        case "G": return Color(rgb: 0xEEF2F8)
-        case "R": return Color(rgb: 0xE8B43C)
-        case "E": return Color(rgb: 0x1C1A19)
-        case "S": return Color(rgb: provider == .codex ? (awake ? 0xB8C6DA : 0x6B737A) : (awake ? 0xC9531C : 0x7E878D))
-        default: return Color(rgb: provider == .claude ? (awake ? 0xF0702E : 0xA3ACB2) : (awake ? 0xEEF2F8 : 0x8E979E))
+        case "h": return (hatColor >> 16 & 0xFF) * 3 / 4 << 16 | (hatColor >> 8 & 0xFF) * 3 / 4 << 8 | (hatColor & 0xFF) * 3 / 4
+        case "K": return 0x34373E
+        case "k": return 0x5A5F69
+        case "W": return 0xF4F5F7
+        case "B": return 0x737983
+        case "L": return 0x2E3340
+        case "g": return 0x7A8496
+        case "G": return 0xEEF2F8
+        case "R": return 0xE8B43C
+        case "E": return 0x1C1A19
+        case "S": return provider == .codex ? (awake ? 0xB8C6DA : 0x6B737A) : (awake ? 0xC9531C : 0x7E878D)
+        default: return provider == .claude ? (awake ? 0xF0702E : 0xA3ACB2) : (awake ? 0xEEF2F8 : 0x8E979E)
         }
     }
 }
 
-private extension GraphicsContext {
+extension GraphicsContext {
     /// A pixel icon, 2 pt per pixel.
     func sprite(_ rows: [String], at x: CGFloat, _ y: CGFloat, _ color: Color) {
         for (dy, row) in rows.enumerated() {
@@ -505,7 +512,7 @@ private struct SessionPressStyle: ButtonStyle {
 }
 
 /// Lets the borderless window be dragged by its background; tiles stay clickable.
-private struct SessionWindowDrag: NSViewRepresentable {
+struct SessionWindowDrag: NSViewRepresentable {
     final class DragView: NSView {
         override var mouseDownCanMoveWindow: Bool { true }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -521,15 +528,17 @@ final class SessionsHostingView: NSHostingView<SessionGridView> {
 }
 
 /// One clock for all tiles: 0.08 s steps while a moment plays, then the step SessionLook.clock picked.
+/// The Office window steps faster while someone walks.
 struct SessionClock: TimelineSchedule {
     var fastUntil: TimeInterval
     var step: TimeInterval
+    var fast: TimeInterval = SessionLook.fastTick
     func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
         var next = startDate
-        let fastUntil = fastUntil, step = step
+        let fastUntil = fastUntil, step = step, fast = fast
         return AnyIterator {
             let current = next
-            next = current.addingTimeInterval(current.timeIntervalSince1970 < fastUntil ? SessionLook.fastTick : step)
+            next = current.addingTimeInterval(current.timeIntervalSince1970 < fastUntil ? fast : step)
             return current
         }
     }

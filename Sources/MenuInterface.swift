@@ -28,7 +28,8 @@ extension AppDelegate {
         let view = MenuView(); surface(view)
         let desktopTitle = desktopWindow?.isVisible == true ? "Hide Picture-in-Picture" : "Show Picture-in-Picture"
         let sessionsTitle = sessionsWindow?.isVisible == true ? "Hide Sessions" : "Show Sessions"
-        var commands: [(String, Selector, String)] = [("Refresh", #selector(menuRefresh), "r"), (desktopTitle, #selector(toggleDesktopWindow), ""), (sessionsTitle, #selector(toggleSessionsWindow), ""), ("Settings…", #selector(showSettings), ","), ("About Limitwick", #selector(showAbout), "")]
+        let officeTitle = officeWindow?.isVisible == true ? "Hide Office" : "Show Office"
+        var commands: [(String, Selector, String)] = [("Refresh", #selector(menuRefresh), "r"), (desktopTitle, #selector(toggleDesktopWindow), ""), (sessionsTitle, #selector(toggleSessionsWindow), ""), (officeTitle, #selector(toggleOfficeWindow), ""), ("Settings…", #selector(showSettings), ","), ("About Limitwick", #selector(showAbout), "")]
         #if !LIMITWICK_DEVELOPMENT
         commands.append((updateMenuTitle, #selector(menuUpdates), ""))
         #endif
@@ -144,45 +145,55 @@ extension AppDelegate {
         sessionsWindow?.orderFrontRegardless()
         syncSessions()
         refreshSessionHistory()
-        if sessionsTimer == nil {
-            // Finishes turns whose process exited, keeps the 24-hour limit current and rereads history every 5 minutes.
-            sessionsTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
-                guard let self = self else { return }
-                if Date().timeIntervalSince1970 - self.sessionsHistoryScanned > 300 { self.refreshSessionHistory() } else { self.refreshSeenInApp() }
-                guard self.sessionStore.tick() else { return }
-                self.sessionStore.save(); self.syncSessions()
-            }
-        }
+        updateSessionUpkeep()
     }
     func hideSessionsWindow() {
         sessionsWindow?.orderOut(nil)
         settings.sessionsVisible = false
-        sessionsTimer?.invalidate(); sessionsTimer = nil
+        updateSessionUpkeep()
         updateMonitors()
     }
-    /// Above all windows, or on the desktop: under every window, over the wallpaper and icons, and fixed in Mission Control.
-    func applySessionsPlacement() {
-        guard let window = sessionsWindow else { return }
-        if settings.sessionsOnDesktop {
-            window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
-            window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        } else {
-            window.level = .floating
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    /// The Sessions or the Office window is open: both show the same sessions.
+    var sessionWindowsOpen: Bool { settings.sessionsVisible || settings.officeVisible }
+    /// While either window is open: finishes turns whose process exited, keeps the 24-hour limit current
+    /// and rereads history every 5 minutes.
+    func updateSessionUpkeep() {
+        guard sessionWindowsOpen else { sessionsTimer?.invalidate(); sessionsTimer = nil; return }
+        guard sessionsTimer == nil else { return }
+        sessionsTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            if Date().timeIntervalSince1970 - self.sessionsHistoryScanned > 300 { self.refreshSessionHistory() } else { self.refreshSeenInApp() }
+            guard self.sessionStore.tick() else { return }
+            self.sessionStore.save(); self.syncSessions()
         }
     }
-    @objc func sessionsOcclusionChanged(_ note: Notification) { syncSessions() }
+    /// Above all windows, or on the desktop: under every window, over the wallpaper and icons, and fixed in Mission Control.
+    /// One setting for the Sessions and Office windows.
+    func applySessionsPlacement() {
+        for window in [sessionsWindow, officeWindow].compactMap({ $0 }) {
+            if settings.sessionsOnDesktop {
+                window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+                window.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+            } else {
+                window.level = .floating
+                window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+            }
+        }
+    }
+    @objc func sessionsOcclusionChanged(_ note: Notification) { syncSessionGrid() }
+    /// Shows the current sessions in whichever of the two windows is open.
     func syncSessions() {
+        syncSessionGrid()
+        syncOffice()
+    }
+    func syncSessionGrid() {
         guard let window = sessionsWindow, window.isVisible else { return }
         let limit = settings.sessionsLimit
         sessionsHost.rootView = SessionGridView(sessions: sessionStore.ordered, moments: sessionStore.moments, running: sessionStore.running,
                                                 agents: sessionStore.agents, limit: limit,
                                                 visible: window.occlusionState.contains(.visible),
                                                 open: { [weak self] session in self?.openSession(session) },
-                                                markAllSeen: { [weak self] in
-                                                    guard let self = self, self.sessionStore.markAllSeen() else { return }
-                                                    self.sessionStore.save(); self.syncSessions()
-                                                },
+                                                markAllSeen: { [weak self] in self?.markAllSessionsSeen() },
                                                 hide: { [weak self] in self?.hideSessionsWindow() })
         let size = SessionGridLayout.size(limit: limit)
         if window.frame.size != size {
@@ -192,6 +203,84 @@ extension AppDelegate {
             window.invalidateShadow()
         }
     }
+    func markAllSessionsSeen() {
+        guard sessionStore.markAllSeen() else { return }
+        sessionStore.save(); syncSessions()
+    }
+
+    // MARK: Office window
+
+    @objc func toggleOfficeWindow() {
+        menuPopover?.performClose(nil)
+        if officeWindow?.isVisible == true { hideOfficeWindow() } else { showOfficeWindow() }
+    }
+    func showOfficeWindow() {
+        if officeWindow == nil {
+            // Borderless like the Sessions window; hide it from the menu or by right-click.
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: OfficeLayout.size), styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.isMovableByWindowBackground = true
+            window.hidesOnDeactivate = false
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = true
+            window.appearance = NSAppearance(named: .darkAqua)
+            officeView.autoresizingMask = [.width, .height]
+            officeView.open = { [weak self] session in self?.openSession(session) }
+            officeView.markAllSeen = { [weak self] in self?.markAllSessionsSeen() }
+            officeView.hide = { [weak self] in self?.hideOfficeWindow() }
+            window.contentView = officeView
+            officeWindow = window
+            // Covered by other windows, nobody walks: people simply are where they should be when it shows again.
+            NotificationCenter.default.addObserver(self, selector: #selector(officeOcclusionChanged), name: NSWindow.didChangeOcclusionStateNotification, object: window)
+            if !window.setFrameUsingName("OfficeWindow") { window.center() }
+            window.setFrameAutosaveName("OfficeWindow")
+            let old = window.frame
+            if old.size != OfficeLayout.size { window.setFrame(NSRect(x: old.minX, y: old.maxY - OfficeLayout.size.height, width: OfficeLayout.size.width, height: OfficeLayout.size.height), display: false) }
+        }
+        applySessionsPlacement()
+        settings.officeVisible = true
+        // Everyone is at their place when the window opens; only what happens while you watch walks.
+        officeDirector.reset()
+        updateMonitors()
+        updateSessionUpkeep()
+        if sessionStore.tick() { sessionStore.save() }
+        officeWindow?.orderFrontRegardless()
+        syncSessions()
+        refreshSessionHistory()
+        if officeTimer == nil {
+            officeTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.syncOffice(onlyIfChanged: true) }
+        }
+    }
+    func hideOfficeWindow() {
+        officeWindow?.orderOut(nil)
+        settings.officeVisible = false
+        officeTimer?.invalidate(); officeTimer = nil
+        // Stops the view's own frame timer: the hidden window keeps the view.
+        officeView.visible = false
+        updateSessionUpkeep()
+        updateMonitors()
+    }
+    @objc func officeOcclusionChanged(_ note: Notification) { syncOffice() }
+    /// Moves people for the current sessions and redraws the office; the timer redraws only when someone moved on or the hour changed.
+    func syncOffice(onlyIfChanged: Bool = false) {
+        guard let window = officeWindow, window.isVisible else { return }
+        let visible = window.occlusionState.contains(.visible)
+        let motion = visible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let shown = Array(sessionStore.ordered.prefix(settings.sessionsLimit))
+        let changed = officeDirector.update(shown, moments: sessionStore.moments, agents: sessionStore.agents,
+                                            now: Date().timeIntervalSince1970, animate: motion)
+        let hour = Calendar.current.component(.hour, from: Date())
+        guard changed || !onlyIfChanged || hour != officeHour else { return }
+        officeHour = hour
+        officeView.hour = hour
+        officeView.busyUntil = officeDirector.busyUntil()
+        officeView.visible = visible
+        officeView.scene = OfficeScene(sessions: shown, departing: officeDirector.departing, walkers: officeDirector.walkers.values.sorted { $0.key < $1.key },
+                                       desks: officeDirector.desks, tray: officeDirector.tray(shown), moments: sessionStore.moments,
+                                       running: sessionStore.running, agents: sessionStore.agents)
+    }
+
     /// Reads the last day's sessions from disk off the main thread, so tiles appear before each session sends a hook event.
     func refreshSessionHistory() {
         sessionsHistoryScanned = Date().timeIntervalSince1970
@@ -284,9 +373,9 @@ extension AppDelegate {
             NSSound.beep()
         }
     }
-    /// The monitors run while their menu bar indicator is on or while the Sessions window is open.
+    /// The monitors run while their menu bar indicator is on or while the Sessions or Office window is open.
     func updateMonitors() {
-        let sessions = settings.sessionsVisible
+        let sessions = sessionWindowsOpen
         if activityEnabled || sessions { activity.start() } else { activity.stop() }
         if settings.activityEnabled(for: "claude") || sessions { claudeActivity.start() } else { claudeActivity.stop() }
     }

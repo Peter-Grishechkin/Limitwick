@@ -120,11 +120,11 @@ extension AppDelegate {
             items += [help, hookButton]
             let placementPicker = NSPopUpButton(); placementPicker.addItems(withTitles: ["Above all windows", "On the desktop"])
             placementPicker.selectItem(at: settings.sessionsOnDesktop ? 1 : 0)
-            placementPicker.target = self; placementPicker.action = #selector(sessionsPlacementChanged(_:)); placementPicker.setAccessibilityLabel("Sessions window position")
+            placementPicker.target = self; placementPicker.action = #selector(sessionsPlacementChanged(_:)); placementPicker.setAccessibilityLabel("Sessions and Office window position")
             let limitPicker = NSPopUpButton(); limitPicker.addItems(withTitles: SessionGridLayout.limits.map(String.init))
             limitPicker.selectItem(at: SessionGridLayout.limits.firstIndex(of: settings.sessionsLimit) ?? SessionGridLayout.limits.count - 1)
             limitPicker.target = self; limitPicker.action = #selector(sessionsLimitChanged(_:)); limitPicker.setAccessibilityLabel("Sessions shown")
-            items += [heading("Sessions window"), row("Position", placementPicker), row("Sessions", limitPicker)]
+            items += [heading("Sessions and Office windows"), row("Position", placementPicker), row("Sessions", limitPicker)]
             items += [heading("Low quota" + scope), row("Warn below", thresholdControl), thresholdHelp, heading("Notifications" + scope), low, reset, noticeStatus, openSettings]
             let content = stack(items, spacing: 12)
             content.setCustomSpacing(22, after: activityToggle)
