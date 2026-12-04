@@ -496,6 +496,8 @@ struct OfficeScene {
                 look.cursor = true; look.cursorShift = 0
                 if session.provider == .claude { look.legs = step % 2 == 0 ? .leftUp : .rightUp }
             }
+            // Bringing a report: awake until it is in the tray.
+            if case .inbox = walker.place, !walking { look.awake = 1; look.eyesClosed = false; look.lift = 1; look.hint = .none; look.light = .off }
             var rows = SessionMascot.pose(session.provider, look: look, lookUp: false, outfit: SessionOutfit.of(session.id))
             rows = OfficeArt.turn(rows, facing)
             let soft: Bool

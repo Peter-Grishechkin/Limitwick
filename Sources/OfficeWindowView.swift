@@ -125,7 +125,8 @@ final class OfficeWindowView: NSView {
     /// The next frame: soon while someone walks or a moment plays, then at the step of the slowest thing that still moves.
     private func schedule() {
         timer?.invalidate(); timer = nil
-        guard window != nil, motion else { return }
+        // A hidden window keeps its view (orderOut), so check that it is on screen.
+        guard window?.isVisible == true, motion else { return }
         let now = Date().timeIntervalSince1970
         let clock = scene.clock(busyUntil: busyUntil, motion: true, now: now)
         let delay = now < clock.fastUntil ? 1.0 / 30 : clock.step

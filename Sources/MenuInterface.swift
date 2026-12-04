@@ -256,6 +256,8 @@ extension AppDelegate {
         officeWindow?.orderOut(nil)
         settings.officeVisible = false
         officeTimer?.invalidate(); officeTimer = nil
+        // Stops the view's own frame timer: the hidden window keeps the view.
+        officeView.visible = false
         updateSessionUpkeep()
         updateMonitors()
     }
