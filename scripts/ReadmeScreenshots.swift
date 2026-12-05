@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-// Renders README images from the real card, status bar and Sessions views with fixed demo values.
-// Built and run by scripts/render-screenshots.sh, which also turns the Sessions frames into an animated PNG with ffmpeg.
+// Renders README images from the real card, status bar, Sessions and Office views with fixed demo values.
+// Built and run by scripts/render-screenshots.sh, which also turns the Sessions and Office frames into animated PNGs with ffmpeg.
 
 let scale: CGFloat = 2
 let output = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "docs/images", isDirectory: true)
@@ -556,6 +556,65 @@ func renderMenuBar() {
     }
 }
 
+// MARK: Office
+
+/// The office of the README: the Sessions demo sessions plus a second meeting and a second visitor to the boss,
+/// so every place the README's Office section names is taken. Nobody walks, as walks do not loop.
+func officeScene() -> OfficeScene {
+    let auth = demoSession(.claude, .cap, .none, hat: Hat.blue, name: "auth-service", title: "Fix login redirect loop", state: .working, ago: 4 * 60, context: 260_000)
+    let pipeline = demoSession(.claude, .crown, .sunglasses, hat: Hat.green, name: "data-pipeline", state: .working, ago: 9 * 60, context: 520_000)
+    let weather = demoSession(.codex, .topHat, .sunglasses, hat: Hat.green, name: "weather-app", state: .working, ago: 2 * 60)
+    let blog = demoSession(.claude, .headphones, .none, hat: Hat.pink, name: "blog", state: .working, ago: 70, context: 90_000)
+    let api = demoSession(.codex, .beanie, .monocle, hat: Hat.pink, name: "api-server", state: .working, ago: 3 * 60)
+    // Waiting for 3 minutes asks with an orange bubble; for 7, past five minutes, with a red one.
+    let mobile = demoSession(.claude, .crown, .monocle, hat: Hat.yellow, name: "mobile-app", title: "Plan the v3 onboarding", state: .waiting, ago: 190, context: 410_000)
+    let docs = demoSession(.claude, .cap, .monocle, hat: Hat.purple, name: "docs-site", state: .waiting, ago: 7 * 60, context: 150_000)
+    // Two unseen turns, one failed: their reports lie in the boss's tray and they rest in the lounge with a green and a red light.
+    var landing = demoSession(.claude, .beanie, .sunglasses, hat: Hat.purple, name: "landing-page", state: .idle, ago: 2 * 60, unseen: true, context: 180_000)
+    landing.finished = landing.changed
+    var dotfiles = demoSession(.claude, .topHat, .sunglasses, hat: Hat.white, name: "dotfiles", state: .idle, ago: 3 * 60, unseen: true, outcome: .failed, context: 640_000)
+    dotfiles.finished = dotfiles.changed
+    let notes = demoSession(.codex, .headphones, .sunglasses, hat: Hat.blue, name: "notes", state: .idle, ago: 25 * 60)
+    let sessions = [auth, pipeline, weather, blog, api, mobile, docs, landing, dotfiles, notes]
+    // Five subagents show three helpers and "+2".
+    let agents = [auth.key: 2, pipeline.key: 5]
+    let running = [weather.key: SessionTool(id: "shell", kind: .shell), blog.key: SessionTool(id: "edit", kind: .edit),
+                   api.key: SessionTool(id: "read", kind: .read)]
+    // Without animation the director seats everyone at once, as when the window opens.
+    let office = OfficeDirector()
+    office.update(sessions, agents: agents, now: demoTime, animate: false)
+    return OfficeScene(sessions: sessions, walkers: office.walkers.values.sorted { $0.key < $1.key }, desks: office.desks,
+                       tray: office.tray(sessions), running: running, agents: agents)
+}
+
+/// Frames of the animated Office window, floating with its shadow, for ffmpeg in render-screenshots.sh.
+/// The same 48 steps as the Sessions loop: typing, nodding helpers, z's and the coffee steam all repeat within it.
+/// Runs after renderSessionsFrames, which empties the frames folder.
+@MainActor func renderOfficeFrames() {
+    try! FileManager.default.createDirectory(at: framesOutput, withIntermediateDirectories: true)
+    let scene = officeScene()
+    let hour = Calendar.current.component(.hour, from: demoNow)
+    let window = OfficeLayout.size
+    let side: CGFloat = 26, bottom: CGFloat = 34
+    let size = NSSize(width: window.width + side * 2, height: window.height + side + bottom)
+    // The visitors' waves repeat every 3.92 s, not a whole number of steps, so the loop skips one step of them.
+    // It starts where every visitor rests between waves, so that step falls in the pause.
+    let visitors = scene.sessions.filter { $0.state == .waiting }
+    func resting(_ step: Int) -> Bool {
+        visitors.allSatisfy { !SessionLook.of($0, moment: nil, now: demoTime + (Double(step) + 0.5) * SessionLook.fastTick, motion: true).armUp }
+    }
+    let start = (0..<loopFrames).first { step in (step - 3..<step + 3).allSatisfy(resting) } ?? 0
+    for frame in 0..<loopFrames {
+        let t = (Double(start + frame) + 0.5) * SessionLook.fastTick
+        let picture = image(OfficeStill(scene: scene, at: demoTime + t, hour: hour), NSSize(width: window.width, height: window.height), dark: true)
+        let rep = render(size, appearance: appearances[1].1) {
+            drawFloating(picture, in: NSRect(x: side, y: bottom, width: window.width, height: window.height), dark: false)
+        }
+        save(rep, String(format: "office-%02d.png", frame), in: framesOutput, quiet: true)
+    }
+    print("Wrote \(loopFrames) Office frames to \(framesOutput.path)")
+}
+
 @main struct ReadmeScreenshots {
     @MainActor static func main() {
         _ = NSApplication.shared
@@ -568,5 +627,6 @@ func renderMenuBar() {
         renderOutfits()
         renderSessionStates()
         renderSessionsFrames()
+        renderOfficeFrames()
     }
 }
