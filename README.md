@@ -138,6 +138,8 @@ Every mascot wears a hat, and about two in three also wear sunglasses or a monoc
 
 ## Office
 
+<img src="docs/images/office.png" alt="The Office window animated: employees type at their desks, two wait at the boss's desk with an orange and a red bubble, two meetings with helpers and a +2 badge, two reports in the boss's tray, three sleep in the lounge by the coffee machine" width="532">
+
 **Show Office** opens a pixel office seen from above, where the sessions of the Sessions window are employees. They walk to the place that fits what the session does, taking their time on the way:
 
 - **Working:** at the session's own desk, typing, with the tool's icon beside the head. Each session keeps its desk.
@@ -253,7 +255,7 @@ open build/Limitwick-Development.app
 ./Tests/run.sh
 ```
 
-The development build has its own identifiers and widget storage, so it does not interfere with the installed app. To redraw the README images after a design change, run `./scripts/render-screenshots.sh`: it renders them from the app's views with fixed demo values into `docs/images`, builds the animated Sessions window with `ffmpeg` and compresses PNGs with `oxipng` if it is installed. Releases: [publishing updates](docs/RELEASING.md). Internals: [how Limitwick works](docs/DETAILS.md) and the wiki's [Architecture](https://github.com/Peter-Grishechkin/Limitwick/wiki/Architecture) and [Building and contributing](https://github.com/Peter-Grishechkin/Limitwick/wiki/Building-and-Contributing).
+The development build has its own identifiers and widget storage, so it does not interfere with the installed app. To redraw the README images after a design change, run `./scripts/render-screenshots.sh`: it renders them from the app's views with fixed demo values into `docs/images`, builds the animated Sessions and Office windows with `ffmpeg` and compresses PNGs with `oxipng` if it is installed. Releases: [publishing updates](docs/RELEASING.md). Internals: [how Limitwick works](docs/DETAILS.md) and the wiki's [Architecture](https://github.com/Peter-Grishechkin/Limitwick/wiki/Architecture) and [Building and contributing](https://github.com/Peter-Grishechkin/Limitwick/wiki/Building-and-Contributing).
 
 ## Author
 
