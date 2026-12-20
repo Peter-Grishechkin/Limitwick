@@ -2,6 +2,20 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <item>
+      <title>Limitwick 2.11.1</title>
+      <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- The activity icon in the menu bar uses much less power. It kept its spinner, terminal and checkmark animations, but now moves in the steps of the Sessions window (about six times a second, the checkmark twelve) instead of being redrawn at the display rate. The old icon kept WindowServer about 10 points of CPU busier for as long as any Claude or Codex session worked (MacBook Air M3, measured with the icon alone in the menu bar).
+- Every loop of the spinner and the terminal cursor shows the same frames, so the cursor blinks evenly. With **Reduce motion** the icon is still a still image.&lt;/div&gt;</description>
+      <sparkle:version>2.11.1</sparkle:version>
+      <sparkle:shortVersionString>2.11.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <pubDate>Sun, 20 Dec 2026 22:50:58 +0000</pubDate>
+      <enclosure url="https://github.com/Peter-Grishechkin/Limitwick/releases/download/v2.11.1/Limitwick-2.11.1-macOS-Apple-Silicon.zip" sparkle:edSignature="LLclLKZpKzlLf90tP7kCHxfkyAeo1iX+wXjxfC8Wn+UHhRkuNo4Zm8DtqjIjFXnaE6cG0/upGBKv+npE7KPtAw==" length="4211277" type="application/octet-stream" />
+      <link>https://github.com/Peter-Grishechkin/Limitwick/releases/tag/v2.11.1</link>
+      <sparkle:informationalUpdate>
+        <sparkle:belowVersion>2.0.0</sparkle:belowVersion>
+      </sparkle:informationalUpdate>
+    </item>
+    <item>
       <title>Limitwick 2.11.0</title>
       <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- New **Office** window: the sessions of the Sessions window as employees of a pixel office seen from above. Choose **Show Office** in the menu. Each employee walks to the place that fits what its session does:
   - working: at its own desk, typing, with the tool&amp;#x27;s icon beside the head;
