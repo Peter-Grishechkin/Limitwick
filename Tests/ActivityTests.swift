@@ -14,6 +14,22 @@ import Lottie
         precondition(idle.width == 110 && idle.codexIcon == nil && idle.claudeIcon == nil)
         precondition(one.width == 132 && one.claudeIcon != nil && one.codexIcon == nil)
         precondition(both.width == 154 && both.codexIcon != nil && both.claudeIcon != nil)
+        // The menu bar icon steps like the Sessions window, never at the display rate: a whole number of steps per loop,
+        // a loop wraps to its first frame, the checkmark ends on its last frame and stops.
+        for (state, name) in [(ActivityDisplay.working, "loading"), (.tool, "terminal"), (.completed, "checkmark")] {
+            let length = LottieAnimation.filepath("Resources/useAnimations/\(name).json")!.duration
+            let step = ActivityIcon.step(state, length: length), steps = (length / step).rounded()
+            precondition(step >= SessionLook.fastTick * 0.9 && abs(steps * step - length) < 1e-9, "\(name): \(step) s")
+            precondition(state == .completed || step >= SessionLook.waitTick * 0.9, "\(name) steps no faster than the Sessions window")
+            let once = state == .completed, last = Int(steps)
+            if once {
+                precondition(ActivityIcon.time(at: last, step: step, length: length, once: true) == length)
+                precondition(ActivityIcon.time(at: last + 1, step: step, length: length, once: true) == nil)
+            } else {
+                precondition(abs(ActivityIcon.time(at: last, step: step, length: length, once: false)!) < 1e-9 || abs(ActivityIcon.time(at: last, step: step, length: length, once: false)! - length) < 1e-9)
+                precondition(abs(ActivityIcon.time(at: last + 1, step: step, length: length, once: false)! - step) < 1e-9)
+            }
+        }
         let single = ActivityBarLayout(codex: false, claude: true, codexActive: true, claudeActive: false)
         precondition(single.width == 34 && single.codexIcon == nil && single.claudeIcon == nil)
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

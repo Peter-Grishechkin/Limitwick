@@ -158,7 +158,7 @@ New sessions come in through the door on the right, and sessions that leave the 
 | Terminal | The service is running a tool, such as a shell command. |
 | Checkmark (briefly) | Work has finished. |
 
-The animation appears to the left of the service's bars and takes space only while active; with **Reduce motion** it is a still image. The indicator and the Sessions window use *hooks*: small scripts that Codex or Claude Code runs on each event to pass it to Limitwick.
+The animation appears to the left of the service's bars and takes space only while active. It moves a few times a second, in the steps of the Sessions window, so the menu bar is not redrawn at the display rate; with **Reduce motion** it is a still image. The indicator and the Sessions window use *hooks*: small scripts that Codex or Claude Code runs on each event to pass it to Limitwick.
 
 1. In **Settings**, select the service (with **Both**, use **Settings for**) and turn on **Show … activity in menu bar**. This installs the hooks.
 2. **Codex only:** trust the new hooks in **Codex Settings → Hooks** or with `/hooks` in the Codex CLI. Codex does not run untrusted hooks.
