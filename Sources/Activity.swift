@@ -158,16 +158,41 @@ struct ActivityBarLayout {
 }
 
 final class ActivityIcon: LottieAnimationView {
+    private var stepper: Timer?
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     func show(_ state: ActivityDisplay?) {
-        stop()
+        stop(); stepper?.invalidate(); stepper = nil
         guard let state = state else { isHidden = true; return }
         animation = LottieAnimation.named(state.icon, bundle: .main, subdirectory: "useAnimations")
-        guard animation != nil else { isHidden = true; return }
+        guard let length = animation?.duration, length > 0 else { isHidden = true; return }
         isHidden = false
         recolor()
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { currentProgress = state == .completed ? 1 : 0.5 }
-        else { loopMode = state == .completed ? .playOnce : .loop; play() }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { currentProgress = state == .completed ? 1 : 0.5; return }
+        // Steps like the Sessions window instead of play(): a playing Lottie redraws the menu bar at the display rate, and that cost
+        // WindowServer about 10 points of CPU for as long as any session worked (MacBook Air M3, measured 2026-12-20).
+        let step = Self.step(state, length: length), once = state == .completed
+        var index = 0
+        currentTime = 0
+        let timer = Timer(timeInterval: step, repeats: true) { [weak self] timer in
+            index += 1
+            guard let self, let time = Self.time(at: index, step: step, length: length, once: once) else { timer.invalidate(); return }
+            self.currentTime = time
+        }
+        // Common modes: the icon keeps stepping while a menu is open.
+        RunLoop.main.add(timer, forMode: .common)
+        stepper = timer
+    }
+    /// The Sessions window's steps: 0.16 s for work and tools, 0.08 s for the short checkmark. Rounded so that a whole number
+    /// of steps fills one loop and every loop shows the same frames.
+    static func step(_ state: ActivityDisplay, length: TimeInterval) -> TimeInterval {
+        let target = state == .completed ? SessionLook.fastTick : SessionLook.waitTick
+        return length / max(1, (length / target).rounded())
+    }
+    /// Where step `index` shows the animation: a loop wraps around, the checkmark ends on its last frame and then stops (nil).
+    static func time(at index: Int, step: TimeInterval, length: TimeInterval, once: Bool) -> TimeInterval? {
+        let time = Double(index) * step
+        guard once else { return time.truncatingRemainder(dividingBy: length) }
+        return time < length + step / 2 ? min(time, length) : nil
     }
     private func recolor() {
         // Follows the menu bar like the provider marks and bars: dark on a light bar, light on a dark one.
