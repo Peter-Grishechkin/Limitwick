@@ -261,6 +261,8 @@ The development build has its own identifiers and widget storage, so it does not
 
 Made by Peter Grishechkin, an SEO specialist. I write about Limitwick and the other tools I build, SEO and AI in my Telegram channel [Разум Петра (SEO, AI и около)](https://t.me/seo_and_sem), in Russian. The **Telegram** button in **About Limitwick** opens it too.
 
+Project page: [Limitwick – Codex and Claude Code limits in the Mac menu bar](https://grish.me/en/projects/limitwick/?utm_source=github&utm_medium=social&utm_campaign=readme)
+
 ## License
 
 [MIT License](LICENSE) · [Español](docs/LICENSE.es-419.md) · [Русский](docs/LICENSE.ru.md)
