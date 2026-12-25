@@ -136,10 +136,12 @@ private final class AppServerConnection {
         process.arguments = ["app-server"]
         process.standardInput = input; process.standardOutput = output
         process.standardError = FileHandle.nullDevice
+        // The CLI may exit or be stopped before a write; without this SIGPIPE would end the app.
+        _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
     }
     func send(_ object: [String: Any]) throws {
         var data = try JSONSerialization.data(withJSONObject: object); data.append(10)
-        try input.fileHandleForWriting.write(contentsOf: data)
+        do { try input.fileHandleForWriting.write(contentsOf: data) } catch { throw QuotaError.disconnected }
     }
     func initialize() throws {
         try send(["id": 1, "method": "initialize", "params": ["clientInfo": ["name": "limitwick", "version": clientVersion(Bundle.main.infoDictionary)]]])
@@ -238,6 +240,7 @@ final class QuotaClient {
 
 // A separate connection listens for changes; the existing client remains the
 // authoritative snapshot and fallback for changes outside this connection.
+// After cancel() it does not start again: each start needs a new listener.
 final class QuotaListener {
     private let lock = NSLock()
     private var process: Process?

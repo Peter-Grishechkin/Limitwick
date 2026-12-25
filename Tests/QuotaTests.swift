@@ -193,6 +193,8 @@ import Darwin
         client.cancel()
         check(done.wait(timeout: .now() + 2) == .success, "cancel finishes promptly")
         if case .success = run("success") {} else { fatalError("repeat after failure") }
+        // Without F_SETNOSIGPIPE this write ends the whole test process with SIGPIPE.
+        if case .failure(QuotaError.disconnected) = run("closed") {} else { fatalError("a closed stdin fails the request") }
         setenv("FAKE_SCENARIO", "listener", 1)
         let listener = QuotaListener()
         let changed = DispatchSemaphore(value: 0)
@@ -205,6 +207,10 @@ import Darwin
         check(changed.wait(timeout: .now() + 0.2) == .timedOut, "unrelated event ignored")
         listener.cancel()
         check(listenerDone.wait(timeout: .now() + 2) == .success, "listener stops promptly")
+        // The provider may change before the listener's thread starts.
+        let early = QuotaListener()
+        early.cancel()
+        early.run(findPath: { fatalError("a cancelled listener must not look for the CLI") }, onChange: {})
         print("All quota tests passed")
     }
 }

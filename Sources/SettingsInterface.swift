@@ -274,6 +274,7 @@ extension AppDelegate {
         guard ProviderSelection.allCases.indices.contains(sender.indexOfSelectedItem) else { return }
         settings.providers = ProviderSelection.allCases[sender.indexOfSelectedItem]
         stopUnusedRefreshTimers()
+        updateListener()
         applyTheme()
         updateWarningThreshold()
         updatePresentation()
