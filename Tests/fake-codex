@@ -7,7 +7,10 @@ if [[ "$FAKE_SCENARIO" == late ]]; then /bin/sleep 0.4; fi
 if [[ "$FAKE_SCENARIO" == truncated ]]; then printf '{"id":1'; exit 0; fi
 if [[ "$FAKE_SCENARIO" == large ]]; then /usr/bin/head -c 1100000 /dev/zero | /usr/bin/tr '\0' x; exit 0; fi
 IFS= read -r line
+# Stdin is closed before the reply, so the client's next write goes to a pipe without a reader.
+if [[ "$FAKE_SCENARIO" == closed ]]; then exec 0<&-; fi
 printf '%s\n' '{"id":1,"result":{}}'
+if [[ "$FAKE_SCENARIO" == closed ]]; then exec /bin/sleep 10; fi
 IFS= read -r line
 if [[ "$FAKE_SCENARIO" == listener ]]; then
   printf '%s\n' '{"method":"unrelated"}'
