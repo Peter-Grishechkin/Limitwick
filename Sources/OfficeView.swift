@@ -112,10 +112,15 @@ enum OfficeArt {
             c.rows(rows, at: 2, 2, palette)
         }
     }
-    static let question = OfficeSprites.image("question", (6, 7)) { c in c.rows([".####.", "##..##", "....##", "...##.", "..##..", "......", "..##.."], at: 0, 0, ["#": 0xB6BEC9]) }
-    static func zed(big: Bool) -> CGImage {
-        OfficeSprites.image("zed|\(big)", (big ? 5 : 3, big ? 5 : 3)) { c in c.rows(big ? ["#####", "...#.", "..#..", ".#...", "#####"] : ["###", ".#.", "###"], at: 0, 0, ["#": 0xB6BEC9]) }
+    /// A sign without a bubble: light pixels with a dark edge a pixel wide, so it reads on the cream wall and on the furniture alike.
+    private static func bare(_ key: String, _ rows: [String]) -> CGImage {
+        OfficeSprites.image(key, (rows[0].count + 2, rows.count + 2)) { c in
+            for (dy, row) in rows.enumerated() { for (dx, mark) in row.enumerated() where mark == "#" { c.fill(dx, dy, 3, 3, 0x2C1C28) } }
+            c.rows(rows, at: 1, 1, ["#": 0xF2EEE4])
+        }
     }
+    static let question = bare("question", [".####.", "##..##", "....##", "...##.", "..##..", "......", "..##.."])
+    static func zed(big: Bool) -> CGImage { bare("zed|\(big)", big ? ["#####", "...#.", "..#..", ".#...", "#####"] : ["###", ".#.", "###"]) }
     /// The light over someone with a result to look at.
     static func light(_ failed: Bool) -> CGImage {
         OfficeSprites.image("light|\(failed)", (6, 6)) { c in
@@ -141,8 +146,9 @@ enum OfficeArt {
     static func clock(hour: Int, minute: Int) -> CGImage {
         let h = ((hour % 12) * 60 + minute) * 8 / 720 % 8, m = (minute * 8 + 30) / 60 % 8
         return OfficeSprites.image("clock|\(h)|\(m)", (9, 9)) { c in
-            c.fill(2, 0, 5, 9, 0x2A2630); c.fill(0, 2, 9, 5, 0x2A2630); c.fill(1, 1, 7, 7, 0x2A2630)
-            c.fill(2, 1, 5, 7, 0xF2EEE4); c.fill(1, 2, 7, 5, 0xF2EEE4)
+            c.fill(2, 0, 5, 9, 0x40201F); c.fill(0, 2, 9, 5, 0x40201F); c.fill(1, 1, 7, 7, 0x40201F)
+            c.fill(2, 0, 4, 1, 0xB06A48); c.fill(0, 2, 1, 4, 0xB06A48); c.dot(1, 1, 0xB06A48)
+            c.fill(2, 1, 5, 7, 0xFBF7EA); c.fill(1, 2, 7, 5, 0xFBF7EA); c.fill(2, 7, 5, 1, 0xD3CDBF); c.fill(7, 3, 1, 4, 0xD3CDBF)
             let ways = [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)]
             for step in 1...3 { c.dot(4 + ways[m].0 * step, 4 + ways[m].1 * step, 0x2A2630) }
             for step in 1...2 { c.dot(4 + ways[h].0 * step, 4 + ways[h].1 * step, 0xC8403A) }
@@ -364,8 +370,8 @@ struct OfficeScene {
         case .startle: out.append(beside(.alert))
         case .cheer: out.append(beside(.check))
         case .sleep(let depth):
-            for i in 0..<depth { out.append(at("zed\(i)", point.x + 7 + Double(i) * 2.5, top + 3 - Double(i) * 3, OfficeArt.zed(big: i == 1))) }
-        case .lost: out.append(at("hint", point.x + 7, top, OfficeArt.question))
+            for i in 0..<depth { out.append(at("zed\(i)", point.x + 6.5 + Double(i) * 2.5, top + 2.5 - Double(i) * 3, OfficeArt.zed(big: i == 1))) }
+        case .lost: out.append(at("hint", point.x + 6.5, top - 0.5, OfficeArt.question))
         case .think, .down, .arrive, .faint, .stop: break
         }
         if look.light == .unseen || look.light == .failed { out.append(at("light", point.x - 1.5, top - 4, OfficeArt.light(look.light == .failed))) }
