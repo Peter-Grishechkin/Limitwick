@@ -22,6 +22,8 @@
   <img src="docs/images/hero-light.png" alt="Limitwick in the menu bar: Codex and Claude bars, the panel with both limit cards, and the Sessions window with pixel mascots" width="1040">
 </picture>
 
+https://github.com/user-attachments/assets/541a9746-e8d0-484a-9665-9830072987f7
+
 https://github.com/user-attachments/assets/46214406-0869-4078-9463-29192c8ed6ae
 
 
