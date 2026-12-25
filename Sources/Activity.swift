@@ -172,7 +172,7 @@ struct ActivityDots: Equatable {
             // Rings by distance from the middle: 0, 1, 1.4, 2, 2.2, 2.8 become 0...3.
             func ring(_ x: Int, _ y: Int) -> Int { [0, 1, 1, 2, 2, 3][[0, 1, 2, 4, 5, 8].firstIndex(of: (x - 2) * (x - 2) + (y - 2) * (y - 2))!] }
             let waves: [[Int]] = [[2, 0, 0, 0], [3, 1, 0, 0], [2, 3, 1, 0], [1, 2, 3, 1], [0, 1, 2, 3], [0, 0, 1, 2], [0, 0, 0, 1]]
-            return zip(waves, [2, 3, 2, 2, 2, 2, 3]).map { wave, hold in field(hold) { wave[ring($0, $1)] } }
+            return zip(waves, [2, 2, 2, 2, 2, 2, 4]).map { wave, hold in field(hold) { wave[ring($0, $1)] } }
         case .tool:
             // An arrow crosses the field and leaves a fading trail.
             return (0..<7).map { step in
@@ -219,8 +219,9 @@ private extension Array {
     subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
-/// Shows the dots in the menu bar. It draws only when the picture changes, about five times a second, never at the display rate:
-/// an animation played at that rate cost WindowServer about 10 points of CPU while any session worked (MacBook Air M3, 2026-12-20).
+/// Shows the dots in the menu bar. The picture changes about five times a second, never at the display rate: an animation played
+/// at that rate cost WindowServer about 10 points of CPU while any session worked (MacBook Air M3, 2026-12-20). A step swaps the
+/// contents of the layer; draw() in a status item cost the app 6 % CPU at the same pace, the swap 0.2 % (2026-12-25).
 final class ActivityIcon: NSView {
     private(set) var state: ActivityDisplay?
     private(set) var dots: ActivityDots?
@@ -239,7 +240,8 @@ final class ActivityIcon: NSView {
         let frames = ActivityDots.frames(state)
         set(reduceMotion ? ActivityDots.still(state) : frames[0])
         guard !reduceMotion else { return }
-        clock.start(self, after: frames[0].hold) { [weak self] in
+        // Loops change on even ticks, like the mascots.
+        clock.start(self, after: frames[0].hold, even: state != .completed) { [weak self] in
             guard let self = self else { return nil }
             self.index += 1
             if state == .completed && self.index >= frames.count { return nil }
@@ -248,13 +250,40 @@ final class ActivityIcon: NSView {
             return frame.hold
         }
     }
-    private func set(_ next: ActivityDots) { dots = next; needsDisplay = true }
-    override func draw(_ dirtyRect: NSRect) {
-        // labelColor follows the menu bar like the provider marks and bars: dark on a light bar, light on a dark one.
-        guard let dots = dots, let context = NSGraphicsContext.current?.cgContext else { return }
-        dots.draw(in: context, size: min(bounds.width, bounds.height), color: NSColor.labelColor.cgColor)
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        // Only `render` puts pictures here; AppKit must not ask for them again.
+        layerContentsRedrawPolicy = .never
     }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    private func set(_ next: ActivityDots) { dots = next; render() }
+    /// Pictures for the current colour and scale, by the sizes of the dots.
+    private var pictures: [[Int]: CGImage] = [:]
+    private func render() {
+        guard let dots = dots, let layer = layer else { return }
+        let scale = window?.backingScaleFactor ?? 2
+        let picture = pictures[dots.levels] ?? {
+            // labelColor follows the menu bar like the provider marks and bars: dark on a light bar, light on a dark one.
+            var color = NSColor.white.cgColor
+            effectiveAppearance.performAsCurrentDrawingAppearance { color = NSColor.labelColor.cgColor }
+            let pixels = Int((min(bounds.width, bounds.height) * scale).rounded())
+            guard let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            dots.draw(in: context, size: CGFloat(pixels), color: color)
+            let image = context.makeImage()
+            pictures[dots.levels] = image
+            return image
+        }()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        layer.contentsScale = scale
+        layer.contentsGravity = .resizeAspect
+        layer.contents = picture
+        CATransaction.commit()
+    }
+    private func recolor() { pictures = [:]; render() }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); recolor() }
+    override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); recolor() }
 }
 
 // Claude hooks identify a session, rather than a Codex turn or writer lock.

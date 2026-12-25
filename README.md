@@ -116,9 +116,9 @@ Each service is a pair of bars: the five-hour limit on top, the weekly limit bel
 
 ## Sessions
 
-<img src="docs/images/sessions.png" alt="The Sessions window animated: mascots step, type, wave, jump with a check, shake on a failed tool call and fall asleep" width="500">
+<img src="docs/images/sessions.png" alt="The Sessions window animated: mascots think, hammer on a laptop, write code, read a book, bang a spoon on an empty bowl, jump with confetti and fall over after a failed turn" width="500">
 
-**Show Sessions** opens a window with your Codex and Claude Code sessions of the last 24 hours, one tile each: a little orange figure for Claude, a cloud with a `>_` face for Codex. Sessions of the Claude app show their title from the app; others show the project folder.
+**Show Sessions** opens a window with your Codex and Claude Code sessions of the last 24 hours, one tile each: a little orange figure for Claude, a floating cloud with a `>_` screen for a face for Codex. Sessions of the Claude app show their title from the app; others show the project folder.
 
 <img src="docs/images/session-outfits.png" alt="Ten mascots in a cap, a top hat, a beanie, a crown and headphones, some with sunglasses or a monocle" width="872">
 
@@ -126,9 +126,11 @@ Every mascot wears a hat, and about two in three also wear sunglasses or a monoc
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/session-states-dark.png">
-  <img src="docs/images/session-states-light.png" alt="Tile states: working, running a tool, tool failed, waiting for you, turn finished, new result, idle, failed and lost; tool icons for edit, shell, read, search, web, subagent, plan, MCP and other" width="912">
+  <img src="docs/images/session-states-light.png" alt="Tile states: working, running a tool, tool failed, waiting for you, turn finished, new result, idle, failed and lost; the scenes for edit, shell, read, search, web, subagent, plan, MCP and other tools" width="912">
 </picture>
 
+- **Every kind of tool has its own scene**: writing code, a laptop, a book, a magnifying glass, a globe, a small helper, a checklist, a plug, gears. A scene stays two seconds after a quick call, so the tile does not flicker.
+- **A session waiting for you** calls with an empty bowl and a spoon, after a minute bangs on the bowl, after five lies flat on the floor.
 - **The frame of a Claude tile** shows how full the session's context window is: 20 segments light up clockwise from the top-left corner, so each side is a quarter of the window. Orange while the session works or waits for you, grey once it is done. Hover over a tile for the count, such as `context 211k of 1M (21%)`. Current Claude models have a 1M window: a session at 200k tokens lights 4 segments, the top side holds 250k. Codex tiles keep a plain frame for now: Limitwick does not read Codex token counts yet.
 - **Click a tile** to open the session: a Claude app session opens in the app, a terminal session brings its terminal to the front. Opening a session, a new prompt in it or **Mark All as Seen** (right-click the window) turns its green or red light off. A Claude app session also counts as opened when you switch to it in the Claude app after the turn ends: the light goes off within 15 seconds. If you were already in that session when the turn ended, the light still comes on. For terminal sessions the window cannot tell whether you already read the answer.
 - **An orange figure with a number** in the top-left corner of a Claude tile counts the subagents at work for the session, including those still running in the background after its turn is done. Hover for the same in words, such as `2 agents running`. A `claude` started inside a Claude app session, such as `claude -p`, has no tile of its own and counts here too.
@@ -142,8 +144,8 @@ Every mascot wears a hat, and about two in three also wear sunglasses or a monoc
 
 **Show Office** opens a pixel office seen from above, where the sessions of the Sessions window are employees. They walk to the place that fits what the session does, taking their time on the way:
 
-- **Working:** at the session's own desk, typing, with the tool's icon beside the head. Each session keeps its desk.
-- **Waiting for your permission:** in front of the boss's desk with an orange question bubble, red after five minutes. When three are already there, the next ones sit on the bench by the door, then stand in the corridor.
+- **Working:** at the session's own desk, typing or reading, with the tool in a bubble beside the head. Each session keeps its desk.
+- **Waiting for your permission:** in front of the boss's desk with an orange "!" bubble, red after five minutes. When three are already there, the next ones sit on the bench by the door, then stand in the corridor.
 - **With subagents:** in the meeting room, with up to three small helpers in the session's hat colour; more show as `+N`. Several sessions meet at once, each group in its own run of chairs; when the table is full, the next group gathers at the whiteboard in the corridor, then around the session's desk.
 - **Turn finished while you watch:** a jump and a check at the desk, then the employee takes a report to the tray on the boss's desk (a green sheet, red for a failed turn) and goes to the lounge. The sheet stays in the tray until you open the session or choose **Mark All as Seen**.
 - **Done:** in the lounge, asleep. The six most recent rest there; others doze at their desks.
@@ -154,11 +156,11 @@ New sessions come in through the door on the right, and sessions that leave the 
 
 | Animation | Meaning |
 | --- | --- |
-| Spinner | The service is working on a request. |
-| Terminal | The service is running a tool, such as a shell command. |
-| Checkmark (briefly) | Work has finished. |
+| Rings spreading over a field of dots | The service is working on a request. |
+| An arrow running to the right | The service is running a tool, such as a shell command. |
+| A check drawn dot by dot (briefly) | Work has finished. |
 
-The animation appears to the left of the service's bars and takes space only while active. It moves a few times a second, in the steps of the Sessions window, so the menu bar is not redrawn at the display rate; with **Reduce motion** it is a still image. The indicator and the Sessions window use *hooks*: small scripts that Codex or Claude Code runs on each event to pass it to Limitwick.
+The animation appears to the left of the service's bars and takes space only while active. It changes about five times a second, together with the Sessions window, so the menu bar is not redrawn at the display rate; with **Reduce motion** it is a still image. The indicator and the Sessions window use *hooks*: small scripts that Codex or Claude Code runs on each event to pass it to Limitwick.
 
 1. In **Settings**, select the service (with **Both**, use **Settings for**) and turn on **Show … activity in menu bar**. This installs the hooks.
 2. **Codex only:** trust the new hooks in **Codex Settings → Hooks** or with `/hooks` in the Codex CLI. Codex does not run untrusted hooks.
@@ -247,7 +249,7 @@ flowchart LR
 
 ## Build and test
 
-Building needs Xcode Command Line Tools; the first build downloads Sparkle and Lottie. From the repository folder:
+Building needs Xcode Command Line Tools; the first build downloads Sparkle. From the repository folder:
 
 ```sh
 ./build.sh

@@ -18,8 +18,10 @@ final class MotionClock {
     var idle: Bool { clients.isEmpty }
 
     /// Calls `step` after `ticks`; it shows the next picture and returns how long that one stays, or nil when nothing moves any more.
-    func start(_ owner: AnyObject, after ticks: Int, _ step: @escaping () -> Int?) {
-        clients[ObjectIdentifier(owner)] = Client(owner: owner, due: Self.tick(at: now()) + max(1, ticks), step: step)
+    /// `even` waits for the next even tick, on which all loops change.
+    func start(_ owner: AnyObject, after ticks: Int, even: Bool = false, _ step: @escaping () -> Int?) {
+        let due = Self.tick(at: now()) + max(1, ticks)
+        clients[ObjectIdentifier(owner)] = Client(owner: owner, due: even ? due + due % 2 : due, step: step)
         schedule()
     }
     func stop(_ owner: AnyObject) {
@@ -35,7 +37,9 @@ final class MotionClock {
                 if clients[id]?.due == client.due { clients[id] = nil }
                 continue
             }
-            if clients[id]?.due == client.due { clients[id]?.due = current + max(1, hold) }
+            // Counted from when the step was due, so a late timer does not shift the loop.
+            let next = client.due + max(1, hold)
+            if clients[id]?.due == client.due { clients[id]?.due = next > current && next <= current + Self.longest ? next : current + max(1, hold) }
         }
         schedule()
     }

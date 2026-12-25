@@ -2,7 +2,8 @@ import Foundation
 
 // How the mascots move. An animation is data: poses with the time each one holds, drawn like key frames on paper.
 // Life comes from uneven holds (a windup, a quick move, a settle), not from a high frame rate, so a window changes a few
-// small pictures a second and stands still in between.
+// small pictures a second and stands still in between. Loops change only on every second tick, whatever their phase, so a window
+// full of working mascots is redrawn as often as one of them; scenes played once may use every tick.
 
 /// What a mascot is doing.
 enum MascotAct: Hashable {
@@ -164,8 +165,8 @@ enum MascotMotion {
             }
             if claude && beat == 5 {
                 // A blink on the way from one corner to the other.
-                reel.shot(1) { p in set(&p, tap: false); p.eyes = .closed; p.gazeX = 0; p.gazeY = 0 }
-                reel.shot(3) { p in set(&p, tap: false) }
+                reel.shot(2) { p in set(&p, tap: false); p.eyes = .closed; p.gazeX = 0; p.gazeY = 0 }
+                reel.shot(2) { p in set(&p, tap: false) }
             } else if claude && beat % 2 == 0 {
                 reel.shot(2) { p in set(&p, tap: true) }
                 reel.shot(2) { p in set(&p, tap: false) }
@@ -211,7 +212,8 @@ enum MascotMotion {
                     p.props = [.laptop(blink: step % 4 < 2)]
                     for i in 0..<3 {
                         let age = (step + i * 4) % 12
-                        if age < 7 { p.props.append(.glyph(i * 2 + step / 12, x: i % 2 == 0 ? 38 + i + age % 3 : 9 - age % 3, y: 20 - age * 3)) }
+                        // On the left they fade below the count of agents in the tile's corner.
+                        if age < (i % 2 == 0 ? 7 : 4) { p.props.append(.glyph(i * 2, x: i % 2 == 0 ? 38 + i + age % 3 : 9 - age % 3, y: 20 - age * 3)) }
                     }
                     if !claude { p.screen = .code(step / 2); p.lift = 4; p.left?.y += 4; p.right?.y += 4 } else if step == 7 { p.eyes = .closed }
                 }
@@ -224,25 +226,25 @@ enum MascotMotion {
             let up = claude ? 0 : 5, l = Spot(-11, 6 + up), r = Spot(11, 6 + up)
             for line in 0..<3 {
                 for x in -1...1 {
-                    reel.shot(x == 1 ? 5 : 4) { p in
+                    reel.shot(4) { p in
                         p.props = [.book(turn: 0)]; p.left = l; p.right = r; p.gazeX = x; p.gazeY = line == 2 ? 1 : 0
                         if !claude { p.screen = .prompt(cursor: x != 0); p.lift = up; p.gazeY = 0 }
                     }
                 }
             }
             for turn in 1...3 {
-                reel.shot(turn == 2 ? 3 : 2) { p in
+                reel.shot(turn == 2 ? 4 : 2) { p in
                     p.props = [.book(turn: turn)]; p.left = l; p.right = turn == 1 ? Spot(9, 4 + up) : turn == 2 ? Spot(2, 2 + up) : Spot(-5, 4 + up); p.gazeX = max(-1, 2 - turn); p.lift = up
                     if turn == 2 { p.eyes = .closed; p.screen = .closed }
                 }
             }
-            reel.shot(2) { p in p.props = [.book(turn: 0)]; p.left = l; p.right = r; p.gazeX = -1; p.lift = up; if claude { p.eyes = .wide } }
+            reel.shot(4) { p in p.props = [.book(turn: 0)]; p.left = l; p.right = r; p.gazeX = -1; p.lift = up; if claude { p.eyes = .wide } }
             return MascotClip(cuts: reel.cuts, still: 1)
         case .search:
             // Looks through a magnifying glass at one side, then the other, then right at you.
             base.gazeX = 0
             var reel = Reel(base)
-            let path: [(Int, Int, Int)] = [(5, -2, 9), (3, 1, 1), (0, 3, 1), (-3, 1, 1), (-5, -2, 9), (-3, 2, 2), (4, 4, 2), (11, 5, 8), (13, 3, 6), (11, 5, 5), (8, 1, 4)]
+            let path: [(Int, Int, Int)] = [(5, -2, 8), (3, 1, 2), (0, 3, 2), (-3, 1, 2), (-5, -2, 8), (-3, 2, 2), (4, 4, 2), (11, 5, 8), (13, 3, 6), (11, 5, 4), (8, 1, 4)]
             for (i, spot) in path.enumerated() {
                 reel.shot(spot.2) { p in
                     p.props = [.lens(x: spot.0, y: spot.1)]; p.right = Spot(spot.0 + 9, spot.1 + 9)
@@ -256,12 +258,13 @@ enum MascotMotion {
             // Spins a globe on a fingertip.
             base.x = -6; base.gazeY = -1
             var reel = Reel(base)
-            for step in 0..<16 {
-                reel.shot(3) { p in
-                    let up = step % 8 == 4 ? 1 : 0
-                    p.props = [.globe(x: 38, y: 11 - up, turn: step)]; p.right = Spot(18, -1 - up)
-                    if claude { p.feet = step % 8 == 4 ? [0, 0, 1, 1] : [0, 0, 0, 0]; if step == 11 { p.eyes = .closed }; p.mouth = .smile }
-                    else { p.lift = float(step, of: 16); p.right = Spot(18, -1 - up + p.lift); p.screen = .prompt(cursor: step % 4 < 2) }
+            for step in 0..<12 {
+                reel.shot(4) { p in
+                    // The 16 columns of the map in 12 pictures.
+                    let up = step % 6 == 3 ? 1 : 0
+                    p.props = [.globe(x: 38, y: 11 - up, turn: step * 4 / 3)]; p.right = Spot(18, -1 - up)
+                    if claude { p.feet = step % 6 == 3 ? [0, 0, 1, 1] : [0, 0, 0, 0]; if step == 8 { p.eyes = .closed }; p.mouth = .smile }
+                    else { p.lift = float(step, of: 12); p.right = Spot(14, 3 - up + p.lift); p.screen = .prompt(cursor: step % 4 < 2) }
                 }
             }
             return MascotClip(cuts: reel.cuts, still: 0)
@@ -272,7 +275,7 @@ enum MascotMotion {
             let hops = [0, 0, 3, 4, 2, 0, 0, 0]
             for step in 0..<16 {
                 let i = step % 8
-                reel.shot(i == 0 ? 5 : i == 3 ? 3 : i == 6 || i == 7 ? 4 : 2) { p in
+                reel.shot([4, 2, 2, 4, 2, 2, 4, 4][i]) { p in
                     p.props = [.buddy(x: 40, lift: hops[i], blink: i == 5)]
                     p.right = i < 2 ? Spot(15, 0) : i < 5 ? Spot(14, -5) : Spot(13, 3)
                     if claude { p.lean = i < 5 ? 1 : 0; p.mouth = i == 1 || i == 7 ? .open : .smile; p.gazeY = i == 3 ? -1 : 0 }
@@ -289,9 +292,9 @@ enum MascotMotion {
                 reel.shot(6) { p in p.props = [.board(done: row, pop: false)]; p.right = Spot(14, y - 1); p.gazeY = row - 1; if !claude { p.screen = .prompt(cursor: true); p.lift = row % 2 } }
                 reel.shot(2) { p in p.props = [.board(done: row, pop: false)]; p.right = Spot(17, y + 1); p.gazeY = row - 1; p.lean = claude ? 1 : 0; if !claude { p.lift = row % 2 } }
                 reel.shot(2) { p in p.props = [.board(done: row + 1, pop: true)]; p.right = Spot(19, y - 2); p.gazeY = row - 1; p.lean = claude ? 1 : 0; if !claude { p.screen = .check; p.lift = row % 2 } }
-                reel.shot(3) { p in p.props = [.board(done: row + 1, pop: false)]; p.right = Spot(14, y); p.gazeY = row - 1; if !claude { p.screen = .check; p.lift = row % 2 } }
+                reel.shot(2) { p in p.props = [.board(done: row + 1, pop: false)]; p.right = Spot(14, y); p.gazeY = row - 1; if !claude { p.screen = .check; p.lift = row % 2 } }
             }
-            reel.shot(9) { p in p.props = [.board(done: 3, pop: false)]; p.eyes = .happy; p.mouth = .smile; p.screen = .happy; p.gazeX = 0 }
+            reel.shot(12) { p in p.props = [.board(done: 3, pop: false)]; p.eyes = .happy; p.mouth = .smile; p.screen = .happy; p.gazeX = 0 }
             return MascotClip(cuts: reel.cuts, still: 7)
         case .mcp:
             // Pushes a plug into a socket until the light turns green.
@@ -306,20 +309,20 @@ enum MascotMotion {
             }
             plug(6, 5) { p in p.lean = claude ? -1 : 0 }
             plug(2, 6) { p in p.lean = claude ? -1 : 0; p.squash = claude ? 1 : 0 }
-            plug(1, 2) { p in p.lean = 1 }
-            plug(1, 0, [.spark(0)]) { p in p.lean = 1; p.eyes = .wide; p.screen = .wide }
+            plug(2, 2) { p in p.lean = 1 }
+            plug(2, 0, [.spark(0)]) { p in p.lean = 1; p.eyes = .wide; p.screen = .wide }
             plug(2, 0, [.spark(1)]) { p in p.lean = 1; p.eyes = .wide; p.screen = .wide }
             plug(2, 0, [.spark(2)]) { p in p.eyes = .happy; p.screen = .happy }
             plug(16, 0) { p in p.eyes = .happy; p.mouth = .smile; p.screen = .happy }
-            plug(2, 1); plug(2, 3); plug(14, 5) { p in p.gazeY = 1 }
+            plug(2, 1); plug(2, 3); plug(12, 5) { p in p.gazeY = 1 }
             return MascotClip(cuts: reel.cuts, still: 6)
         case .other:
             // Turns two gears by hand.
             base.x = -9
             var reel = Reel(base)
             let crank = [Spot(16, -3), Spot(18, 0), Spot(16, 3), Spot(13, 0)]
-            for step in 0..<8 {
-                reel.shot(3) { p in
+            for step in 0..<12 {
+                reel.shot(4) { p in
                     p.props = [.gears(step % 4)]; p.right = crank[step % 4]
                     if claude { p.lean = step % 4 == 1 ? 1 : 0; p.squash = step % 4 == 2 ? 1 : 0; if step == 6 { p.eyes = .closed } }
                     else { p.lift = step % 4 == 0 ? 1 : 0; p.screen = .code(step / 2) }
@@ -348,23 +351,23 @@ enum MascotMotion {
             }
             for wave in 0..<2 {
                 beg(2, lift: 0, bowl: 5, spoon: 3, tilt: 2, bubble: 3) { p in p.squash = 1; p.hat = -1 }
-                beg(1, lift: 3 + low, bowl: 0, spoon: -2, tilt: -1, bubble: 1) { p in p.squash = -1 }
-                beg(2, lift: 5 + low, bowl: -4, spoon: -2, tilt: 1) { p in p.hat = 1; p.mouth = .open }
-                beg(1, lift: 2 + low, bowl: -3, spoon: 0, tilt: 2) { p in p.hat = 2; p.mouth = .open }
+                beg(2, lift: 3 + low, bowl: 0, spoon: -2, tilt: -1, bubble: 1) { p in p.squash = -1 }
+                beg(2, lift: 5 + low, bowl: claude ? -4 : -2, spoon: -2, tilt: 1) { p in p.hat = 1; p.mouth = .open }
+                beg(2, lift: 2 + low, bowl: -3, spoon: 0, tilt: 2) { p in p.hat = 2; p.mouth = .open }
                 beg(2, lift: 0, bowl: 3, spoon: 3, tilt: 2) { p in p.squash = 1; p.hat = -1 }
-                if wave == 0 { beg(4, lift: low, bowl: 1, spoon: 2, tilt: 1) }
+                if wave == 0 { beg(2, lift: low, bowl: 1, spoon: 2, tilt: 1) }
             }
             beg(10, lift: low, bowl: 1, spoon: 2, tilt: 1)
             beg(2, lift: low, bowl: 1, spoon: 2, tilt: 1) { p in p.eyes = .closed; p.screen = .closed }
-            beg(16, lift: low, bowl: 1, spoon: 2, tilt: 1)
+            beg(14, lift: low, bowl: 1, spoon: 2, tilt: 1)
             return MascotClip(cuts: reel.cuts, still: 2)
         case 1:
             // The bowl is on the floor now: it bangs the spoon on it, then looks whether that helped.
             base.x = 3; base.mouth = .flat; base.lift = low
             var reel = Reel(base)
-            let floor = claude ? 6 : 9, bowl = MascotProp.bowl(x: -19, y: floor)
+            let floor = claude ? 6 : 9, high = claude ? -1 : 1, bowl = MascotProp.bowl(x: -19, y: floor)
             for _ in 0..<5 {
-                reel.shot(2) { p in p.left = Spot(-13, -3); p.props = [bowl, .spoon(x: -13, y: -3, tilt: -2)] }
+                reel.shot(2) { p in p.left = Spot(-13, high); p.props = [bowl, .spoon(x: -13, y: high, tilt: -2)] }
                 reel.shot(2) { p in p.left = Spot(-12, floor - 5); p.lean = -1; p.props = [.bowl(x: -19, y: floor + 1), .ladle(x: -12, y: floor - 5), .clang(x: -19, y: floor - 5)] }
             }
             reel.shot(12) { p in p.left = Spot(-12, 2); p.right = Spot(6, 5); p.props = [bowl, .spoon(x: -12, y: 2, tilt: -1)] }
@@ -380,7 +383,7 @@ enum MascotMotion {
                 reel.shot(hold) { p in p.right = Spot(claude ? 14 : 17, y); p.props = [.spoon(x: claude ? 14 : 17, y: y, tilt: tilt)]; draw(&p) }
             }
             spoon(18, 3, 5) { p in p.eyes = .closed; p.screen = .battery(low: false) }
-            spoon(3, 1, 3); spoon(3, -2, 1) { p in p.squash = 1 }
+            spoon(2, 1, 3); spoon(4, -2, 1) { p in p.squash = 1 }
             spoon(8, -3, 0) { p in p.squash = 1; p.eyes = .pleading; p.mouth = .flat }
             spoon(2, -3, 2) { p in p.squash = 1 }
             spoon(2, 2, 5)

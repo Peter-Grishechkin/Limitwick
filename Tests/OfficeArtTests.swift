@@ -30,6 +30,7 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String, line: UInt =
                     let clip = OfficePeople.clip(act, seated: seated, provider)
                     check(clip.once == act.once || clip.cuts.count == 1, "\(provider) \(act): plays like its tile")
                     check(clip.once || 48 % clip.ticks == 0, "\(provider) \(act): \(clip.ticks) ticks fit the README loop")
+                    check(clip.once || clip.cuts.count == 1 || clip.cuts.allSatisfy { $0.hold % 2 == 0 }, "\(provider) \(act): a loop changes on even ticks")
                     check(clip.changesPerSecond <= (clip.once ? 7.5 : 6.25) + 0.001, "\(provider) \(act): \(clip.changesPerSecond) pictures a second")
                 }
             }

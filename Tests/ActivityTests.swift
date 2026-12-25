@@ -14,6 +14,7 @@ import Darwin
         for state in ActivityDisplay.allCases {
             let frames = ActivityDots.frames(state)
             precondition(frames.allSatisfy { $0.levels.count == 25 && $0.levels.allSatisfy((0...3).contains) && $0.hold > 0 }, "\(state)")
+            precondition(state == .completed || frames.allSatisfy { $0.hold % 2 == 0 }, "\(state): changes together with the mascots")
             precondition(ActivityDots.changesPerSecond(state) <= 6, "\(state): \(ActivityDots.changesPerSecond(state)) pictures a second")
             precondition(zip(frames, frames.dropFirst()).allSatisfy { $0.levels != $1.levels }, "\(state): every picture is a change")
             precondition(ActivityDots.still(state).levels.contains(3), "\(state): the still picture is lit")
@@ -34,8 +35,13 @@ import Darwin
             precondition(steps.filter { $0 == "a" }.count == 2 && steps.filter { $0 == "b" }.count == 1, "\(steps)")
             time += 2 * MotionClock.tick; clock.fire()
             precondition(steps.filter { $0 == "b" }.count == 1 && !clock.idle, "b ended, a goes on")
+            clock.start(b, after: 1, even: true) { steps.append("even \(MotionClock.tick(at: time) % 2)"); return 2 }
+            for _ in 0..<5 { time += MotionClock.tick; clock.fire() }
+            precondition(steps.contains("even 0") && !steps.contains("even 1") && !steps.contains("even -1"), "\(steps)")
+            clock.stop(b); steps.removeAll { $0 != "a" }
+            let before = steps.count
             time -= 3600; clock.fire()
-            precondition(steps.filter { $0 == "a" }.count == 4, "an hour back: the next step comes at once")
+            precondition(steps.count == before + 1, "an hour back: the next step comes at once")
             clock.stop(a)
             precondition(clock.idle, "no timer without clients")
             var gone: NSObject? = NSObject()

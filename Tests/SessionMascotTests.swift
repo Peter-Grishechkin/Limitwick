@@ -20,6 +20,7 @@ func difference(_ a: PixelGrid, _ b: PixelGrid) -> Int { zip(a.pixels, b.pixels)
                 let clip = MascotMotion.clip(act, provider), what = "\(provider) \(act)"
                 check(clip.once == act.once && clip.cuts.allSatisfy { $0.hold > 0 } && clip.cuts.indices.contains(clip.still), "\(what): a sound clip")
                 check(clip.once || 48 % clip.ticks == 0, "\(what): \(clip.ticks) ticks fit the README loop")
+                check(clip.once || clip.cuts.count == 1 || clip.cuts.allSatisfy { $0.hold % 2 == 0 }, "\(what): a loop changes on even ticks")
                 // The budget: loops up to 6.25 pictures a second, a starving mascot under 2, short scenes up to 7.5, sleep none.
                 let limit: Double
                 switch act { case .sleep, .lost, .down: limit = 0; case .ask(2): limit = 2; default: limit = clip.once ? 7.5 : 6.25 }
@@ -36,7 +37,10 @@ func difference(_ a: PixelGrid, _ b: PixelGrid) -> Int { zip(a.pixels, b.pixels)
                     // Hidden for a moment is fine while something passes: a page being turned, the flat first frame of a new tile.
                     if cut.hold > 2 { check(difference(picture, Mascot.draw(wearer, other)) >= 6, "\(what): the face shows") }
                     // The light in the tile's corner stays clear, 87...94 × 6...13 pt.
-                    if !clip.once { for y in 3...6 { for x in 44...46 { check(picture[x, y] == 0, "\(what): \(x),\(y) is under the corner light") } } }
+                    guard !clip.once else { continue }
+                    for y in 3...6 { for x in 44...46 { check(picture[x, y] == 0, "\(what): \(x),\(y) is under the corner light") } }
+                    // So does the count of agents in the other corner, 6...24 × 6...16 pt with one digit.
+                    for y in 3...7 { for x in 3...12 { check(picture[x, y] == 0, "\(what): \(x),\(y) is under the count of agents") } }
                 }
             }
             // The hat carries the session's colour, so it shows in every state with every outfit; so does the picture's own shape.
@@ -56,6 +60,19 @@ func difference(_ a: PixelGrid, _ b: PixelGrid) -> Int { zip(a.pixels, b.pixels)
             // Under the pointer a sleeper opens its eyes.
             let asleep = stills[.sleep(1)]!
             check(asleep.lookingUp != asleep && asleep.lookingUp.eyes == .open && asleep.lookingUp.awake == 0, "\(provider) wakes under the pointer")
+        }
+        // A window full of work is redrawn as often as one tile: whatever the phases, all loops change on the same ticks.
+        do {
+            let now: TimeInterval = 1_800_000_000
+            let loads: [(MascotAct, SessionProvider)] = [(.tool(.shell), .claude), (.tool(.read), .codex), (.think, .codex), (.ask(0), .claude), (.tool(.edit), .claude), (.tool(.web), .codex)]
+            let start = MotionClock.tick(at: now)
+            let changes = Set((0..<48).filter { step in
+                loads.enumerated().contains { i, load in
+                    let clip = MascotMotion.clip(load.0, load.1), tick = start + step + SessionStore.hat(for: "s\(i)", count: 24) * 2
+                    return clip.pose(at: tick) != clip.pose(at: tick - 1)
+                }
+            })
+            check(Double(changes.count) / (48 * MotionClock.tick) <= 6.25 + 0.001, "\(changes.count) redraws in 3.84 s")
         }
         // A clip: positions wrap in a loop, stay at the end of a scene.
         let loop = MascotMotion.clip(.think, .claude), scene = MascotMotion.clip(.cheer, .claude)

@@ -21,13 +21,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Only the downloaded Sparkle and Lottie archives: build.sh checks their SHA-256.
+      # Only the downloaded Sparkle archive: build.sh checks its SHA-256.
       # A cached Limitwick-Development.app would make run.sh skip build.sh and test stale code.
       - uses: actions/cache@v6
         with:
-          path: |
-            build/sparkle-*
-            build/lottie-*
+          path: build/sparkle-*
           key: deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('build.sh') }}
           restore-keys: deps-${{ runner.os }}-${{ runner.arch }}-
 

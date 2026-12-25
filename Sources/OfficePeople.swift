@@ -127,22 +127,22 @@ enum OfficePeople {
         c.rows(rows, cx - (rows[0].count) / 2, top - rows.count + 1, palette)
     }
 
-    /// A helper: half the size of its employee, in a cap of the same colour. `dissolve` 1...5 takes its pixels away.
+    /// A helper: two thirds of its employee, in a cap of the same colour. `dissolve` 1...5 takes its pixels away.
     static func drawHelper(hat: Int, facing: OfficeFacing, nod: Bool, blink: Bool, dissolve: Int) -> PixelGrid {
-        var c = PixelGrid(12, 13)
-        let t = Mascot.claude, cap = Tones.hat(Mascot.hats[hat % Mascot.hats.count]), y = nod ? 4 : 3
-        c.fill(3, 11, 1, 2, t.deep); c.fill(5, 11, 1, 2, t.deep); c.fill(8, 11, 1, 2, t.deep)
-        Mascot.shape(&c, 1, y, 10, 12 - y, t) { px, py in
-            guard px >= 0, px < 10, py >= 0, py < 12 - y else { return false }
-            return min(py, 11 - y - py) > 0 || (px >= 2 && px < 8)
+        var c = PixelGrid(10, 10)
+        let t = Mascot.claude, cap = Tones.hat(Mascot.hats[hat % Mascot.hats.count]), y = nod ? 4 : 3, h = 9 - y
+        c.fill(2, 9, 1, 1, t.deep); c.fill(4, 9, 1, 1, t.deep); c.fill(7, 9, 1, 1, t.deep)
+        Mascot.shape(&c, 1, y, 8, h, t) { px, py in
+            guard px >= 0, px < 8, py >= 0, py < h else { return false }
+            return min(py, h - 1 - py) > 0 || (px >= 1 && px < 7)
         }
         if facing != .up {
             let dx = facing == .left ? -1 : facing == .right ? 1 : 0
-            for x in [3, 7] { c.fill(x + dx, y + 3 + (blink ? 1 : 0), 1, blink ? 1 : 2, Mascot.ink) }
+            for x in [3, 6] { c.fill(x + dx, y + 2 + (blink ? 1 : 0), 1, blink ? 1 : 2, Mascot.ink) }
         }
-        c.fill(3, y - 3, 6, 1, cap.light); c.fill(2, y - 2, 8, 2, cap.base); c.fill(2, y, facing == .left ? 8 : 9, 1, cap.shade); if facing == .left { c.set(1, y, cap.shade) }
+        c.fill(3, y - 2, 4, 1, cap.light); c.fill(2, y - 1, 6, 1, cap.base); c.fill(facing == .left ? 1 : 2, y, 7, 1, cap.shade)
         if dissolve > 0 {
-            for py in 0..<13 { for px in 0..<12 where scatter(px, py, hat) >= 1 - Double(dissolve) / 5 { c.clear(px, py) } }
+            for py in 0..<10 { for px in 0..<10 where scatter(px, py, hat) >= 1 - Double(dissolve) / 5 { c.clear(px, py) } }
         }
         return c
     }
@@ -177,8 +177,8 @@ enum OfficePeople {
         return c
     }
     /// With people in front of the desk the boss listens and nods; alone nothing moves.
-    static let bossListens = MotionClip<BossPose>(cuts: [MotionCut(pose: .looks, hold: 10), MotionCut(pose: .nods, hold: 3), MotionCut(pose: .looks, hold: 3), MotionCut(pose: .nods, hold: 3),
-                                                        MotionCut(pose: .looks, hold: 8), MotionCut(pose: .blinks, hold: 2), MotionCut(pose: .looks, hold: 9), MotionCut(pose: .sips, hold: 10)])
+    static let bossListens = MotionClip<BossPose>(cuts: [MotionCut(pose: .looks, hold: 10), MotionCut(pose: .nods, hold: 4), MotionCut(pose: .looks, hold: 2), MotionCut(pose: .nods, hold: 4),
+                                                        MotionCut(pose: .looks, hold: 8), MotionCut(pose: .blinks, hold: 2), MotionCut(pose: .looks, hold: 8), MotionCut(pose: .sips, hold: 10)])
 
     // MARK: Animations
 
@@ -224,11 +224,11 @@ enum OfficePeople {
         case .ask(let hunger):
             if hunger < 2 {
                 reel.shot(2) { p in p.squash = 1; p.hat = -1 }
-                reel.shot(1) { p in p.lift = 2; p.hands = .wave }
+                reel.shot(2) { p in p.lift = 2; p.hands = .wave }
                 reel.shot(2) { p in p.lift = 3; p.hands = .wave; p.hat = 1 }
-                reel.shot(1) { p in p.lift = 1; p.hands = .wave; p.hat = 1 }
+                reel.shot(2) { p in p.lift = 1; p.hands = .wave; p.hat = 1 }
                 reel.shot(2) { p in p.squash = 1; p.hands = .wave }
-                for i in 0..<2 { reel.shot(3) { p in p.hands = i == 0 ? .rest : .wave } }
+                for i in 0..<2 { reel.shot(2) { p in p.hands = i == 0 ? .rest : .wave } }
                 reel.shot(16) { p in p.hands = .rest }
                 reel.shot(2) { p in p.eyes = .closed }
                 reel.shot(16)

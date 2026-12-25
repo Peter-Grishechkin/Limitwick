@@ -405,8 +405,8 @@ struct OfficeScene {
     }
     private struct HelperPose: Hashable { var nod = false; var blink = false }
     /// Helpers listen: they nod and blink, each from its own place in the loop.
-    private static let helperClip = MotionClip<HelperPose>(cuts: [MotionCut(pose: HelperPose(), hold: 10), MotionCut(pose: HelperPose(nod: true), hold: 3), MotionCut(pose: HelperPose(), hold: 3),
-        MotionCut(pose: HelperPose(nod: true), hold: 3), MotionCut(pose: HelperPose(), hold: 9), MotionCut(pose: HelperPose(blink: true), hold: 2), MotionCut(pose: HelperPose(), hold: 18)])
+    private static let helperClip = MotionClip<HelperPose>(cuts: [MotionCut(pose: HelperPose(), hold: 10), MotionCut(pose: HelperPose(nod: true), hold: 4), MotionCut(pose: HelperPose(), hold: 2),
+        MotionCut(pose: HelperPose(nod: true), hold: 4), MotionCut(pose: HelperPose(), hold: 8), MotionCut(pose: HelperPose(blink: true), hold: 2), MotionCut(pose: HelperPose(), hold: 18)])
     private static func helperTick(_ walker: OfficeDirector.Walker, _ tick: Int) -> Int { tick + SessionStore.hat(for: walker.key, count: 24) * 2 }
     private static let steamHold = 4
     /// Someone is at work, so the room is alive; with everyone asleep nothing in it moves.
@@ -457,10 +457,10 @@ struct OfficeScene {
                 let pose = motion && !walking ? Self.helperClip.pose(at: Self.helperTick(walker, tick)) : HelperPose(nod: walking && step % 2 == 1)
                 let image = OfficeArt.helper(hat: wearer.hat, facing: facing, nod: pose.nod, blink: pose.blink, dissolve: dissolve)
                 // Behind the table helpers sit up so their eyes clear it; in front of it their heads clear the chair backs.
-                let lift = seated ? (facing == .down ? 2.0 : 4) : 0
+                let lift = seated ? (facing == .down ? 3.0 : 4) : 0
                 var draws: [OfficeDraw] = []
                 if !seated { draws.append(OfficeDraw(id: "shadow:" + key, image: OfficeArt.shadow, rect: rect(point.x - 5, point.y - 1, OfficeArt.shadow), alpha: 0.7)) }
-                draws.append(OfficeDraw(id: "w:" + key, image: image, rect: rect(point.x - 6, point.y - 13 - lift, image)))
+                draws.append(OfficeDraw(id: "w:" + key, image: image, rect: rect(point.x - 5, point.y - 10 - lift, image)))
                 add(point.y, point.x, draws)
                 figures.append(OfficeFigure(id: key, session: session, place: walker.place, walking: walking,
                                             center: CGPoint(x: point.x * Double(s), y: (point.y - 6) * Double(s)), helper: true))
@@ -522,7 +522,7 @@ struct OfficeScene {
         for (key, count) in agents where count > OfficeDirector.shownHelpers {
             guard let last = walkers.first(where: { $0.key == key + "#\(OfficeDirector.shownHelpers - 1)" }) else { continue }
             let p = last.position(at: t), badge = OfficeArt.label("+\(count - OfficeDirector.shownHelpers)", OfficeArt.orange)
-            signs.append(OfficeDraw(id: "badge:" + key, image: badge, rect: rect(p.x + 4, p.y - 17, badge, pixel: 1)))
+            signs.append(OfficeDraw(id: "badge:" + key, image: badge, rect: rect(p.x + 3, p.y - 15, badge, pixel: 1)))
         }
         // The clock and the coffee machine.
         let calendar = Calendar.current, date = Date(timeIntervalSince1970: now)

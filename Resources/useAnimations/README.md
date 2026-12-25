@@ -1,10 +1,5 @@
-# useAnimations assets
+# Activity hooks
 
-These Lottie JSON files were obtained from the
-[useAnimations repository](https://github.com/useAnimations/react-useanimations)
-at commit `f7af6f53f6f1a97486ad95756b281a34e9f7c670`.
-
-The original filenames are preserved: `loading` (Loading circular), `edit`,
-`terminal`, `alertTriangle`, and `checkmark`. The files are distributed under
-the MIT license reproduced in `LICENSE`. The stroke widths are increased from
-2 to 2.3 units for legibility in the macOS menu bar.
+The hook and setup scripts for Codex and Claude Code. The folder keeps the name of the animation set that
+used to lie here: installed hooks are found by the path `/useAnimations/…-hook.py`, so do not rename it.
+The menu bar animation is drawn in code (`ActivityDots` in `Sources/Activity.swift`).
