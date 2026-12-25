@@ -24,8 +24,6 @@
 
 https://github.com/user-attachments/assets/541a9746-e8d0-484a-9665-9830072987f7
 
-https://github.com/user-attachments/assets/46214406-0869-4078-9463-29192c8ed6ae
-
 
 - **Limits at a glance.** Two bars per service in the menu bar: the five-hour limit on top, the weekly one below. Click for percentages and reset times.
 - **Sessions.** Your Codex and Claude Code sessions of the last 24 hours as pixel mascots that work, wait for you, finish and fail. Click one to open it.
