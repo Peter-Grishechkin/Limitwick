@@ -2,6 +2,22 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <item>
+      <title>Limitwick 2.13.0</title>
+      <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- **The Office is redrawn** in the 16-bit style of its people, as a warm loft: cream walls, walnut boards, teal carpets, honey desks and navy chairs. Every material has light and shadow, wood has grain, and things cast a shadow on the floor.
+- **More to look at:** every desk has its own things on it, books on the shelf, a chart on the meeting room screen, notes on the whiteboard, cushions on the sofa, plants in the corners. The windows show dawn, day, dusk and night, and the boss&amp;#x27;s lamp is lit after sunset.
+- **Easier to read:** the z&amp;#x27;s of a sleeping session and the &amp;quot;?&amp;quot; of a silent one have a dark edge, and the reports on the boss&amp;#x27;s desk no longer cover the bubble of the third visitor.
+- Places, walks and power use stay the same: the new drawing takes as much CPU as the old one.&lt;/div&gt;</description>
+      <sparkle:version>2.13.0</sparkle:version>
+      <sparkle:shortVersionString>2.13.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <pubDate>Fri, 25 Dec 2026 19:33:26 +0000</pubDate>
+      <enclosure url="https://github.com/Peter-Grishechkin/Limitwick/releases/download/v2.13.0/Limitwick-2.13.0-macOS-Apple-Silicon.zip" sparkle:edSignature="YQziLAlqugo2OkdcajB+0/QbyLgkUhlJQjLDDirF0gKb6Z745aVfolAXcKG9ZTn1XYr5Zfc35gojrpYvN07ZAQ==" length="2200402" type="application/octet-stream" />
+      <link>https://github.com/Peter-Grishechkin/Limitwick/releases/tag/v2.13.0</link>
+      <sparkle:informationalUpdate>
+        <sparkle:belowVersion>2.0.0</sparkle:belowVersion>
+      </sparkle:informationalUpdate>
+    </item>
+    <item>
       <title>Limitwick 2.12.1</title>
       <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- With only Claude selected, Limitwick no longer keeps a `codex app-server` process running in the background. The process now runs only while Codex is selected in Settings or a Codex widget is on the desktop ([#29](https://github.com/Peter-Grishechkin/Limitwick/issues/29)).
 - Fixed: the app could quit without a message when the Codex CLI closed its connection. It now shows the usual connection error and keeps running ([#22](https://github.com/Peter-Grishechkin/Limitwick/issues/22)).&lt;/div&gt;</description>
