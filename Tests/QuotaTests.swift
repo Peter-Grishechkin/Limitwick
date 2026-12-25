@@ -207,6 +207,10 @@ import Darwin
         check(changed.wait(timeout: .now() + 0.2) == .timedOut, "unrelated event ignored")
         listener.cancel()
         check(listenerDone.wait(timeout: .now() + 2) == .success, "listener stops promptly")
+        // The provider may change before the listener's thread starts.
+        let early = QuotaListener()
+        early.cancel()
+        early.run(findPath: { fatalError("a cancelled listener must not look for the CLI") }, onChange: {})
         print("All quota tests passed")
     }
 }

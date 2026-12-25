@@ -26,7 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
     let refresh = NSMenuItem(title: "Refresh", action: #selector(refreshNow), keyEquivalent: "r")
     let client = QuotaClient()
     let claudeClient = ClaudeClient()
-    let listener = QuotaListener()
+    /// Set while something shows Codex; see updateListener().
+    var listener: QuotaListener?
     lazy var updaterController = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: nil)
     let updateBadge = UpdateBadge(frame: .zero)
     var updateCheckTimer: Timer?
@@ -238,15 +239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
         claudeCoordinator.onStart = { [weak self] in self?.refreshStarted() }
         claudeCoordinator.onFinish = { [weak self] result in self?.finishClaude(result) }
         refreshNow()
-        DispatchQueue.global(qos: .utility).async { [weak self] in
-            guard let self = self else { return }
-            self.listener.run(findPath: { QuotaClient.findCLI() }) { [weak self] in
-                DispatchQueue.main.async {
-                    guard let self = self else { return }
-                    if self.shouldRefresh(.codex) { self.refreshCoordinator.changed() }
-                }
-            }
-        }
+        updateListener()
         if #available(macOS 14, *) {
             widgetDiscoveryTimer = Timer.scheduledTimer(withTimeInterval: 180, repeats: true) { [weak self] _ in
                 self?.discoverWidgets()
@@ -424,6 +417,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
                     WidgetCenter.shared.reloadTimelines(ofKind: kind)
                 }
                 self.stopUnusedRefreshTimers()
+                self.updateListener()
                 for source in self.widgetSources.subtracting(previousSources) {
                     let visible = source == .codex ? self.settings.providers.includesCodex : self.settings.providers.includesClaude
                     if !visible { self.coordinator(for: source).refresh() }
@@ -435,6 +429,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
     func stopUnusedRefreshTimers() {
         if !shouldRefresh(.codex) { refreshTimer?.invalidate(); refreshTimer = nil }
         if !shouldRefresh(.claude) { claudeTimer?.invalidate(); claudeTimer = nil }
+    }
+
+    /// Keeps the listener, and its `codex app-server`, only while the menu bar or a widget shows Codex.
+    /// Called when the provider or the installed widgets change.
+    func updateListener() {
+        guard shouldRefresh(.codex) else { listener?.cancel(); listener = nil; return }
+        guard listener == nil else { return }
+        let started = QuotaListener()
+        listener = started
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            started.run(findPath: { QuotaClient.findCLI() }) {
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    if self.shouldRefresh(.codex) { self.refreshCoordinator.changed() }
+                }
+            }
+        }
     }
 
     func layoutStatusBars() {
@@ -539,7 +550,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate, SPU
         terminating = true
         widgetDiscoveryTimer?.invalidate()
         refreshCoordinator.stop(); claudeCoordinator.stop(); ageTimer?.invalidate(); updateCheckTimer?.invalidate(); sessionsTimer?.invalidate(); officeTimer?.invalidate()
-        activity.stop(); claudeActivity.stop(); listener.cancel()
+        activity.stop(); claudeActivity.stop(); listener?.cancel()
     }
     func updateAge() { updatePresentation() }
     func resetDescription(_ window: QuotaWindow?) -> String {

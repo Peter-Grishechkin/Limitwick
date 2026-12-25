@@ -22,7 +22,7 @@ Widgets read a local quota snapshot for their provider from `~/Library/Applicati
 
 ## Data and connectivity
 
-Limitwick runs `codex app-server` and reads `account/rateLimits/read`. It also listens for rate-limit events, but delivery from other Codex sessions is not guaranteed. Other window durations appear in the panel; conflicting values for the same duration are shown as unavailable.
+Limitwick runs `codex app-server` and reads `account/rateLimits/read`. While Codex is selected or has a widget, it also listens for rate-limit events, but delivery from other Codex sessions is not guaranteed. Other window durations appear in the panel; conflicting values for the same duration are shown as unavailable.
 
 The app does not ask for your password or store credentials. Codex contacts OpenAI, update checks contact GitHub, and the app has no separate server. Changes to the Codex CLI protocol can affect compatibility.
 

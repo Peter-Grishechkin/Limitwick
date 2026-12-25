@@ -240,6 +240,7 @@ final class QuotaClient {
 
 // A separate connection listens for changes; the existing client remains the
 // authoritative snapshot and fallback for changes outside this connection.
+// After cancel() it does not start again: each start needs a new listener.
 final class QuotaListener {
     private let lock = NSLock()
     private var process: Process?
