@@ -8,7 +8,7 @@ frames=build/readme-frames
 mkdir -p build/module-cache "$out"
 swiftc -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$PWD/build/module-cache" -parse-as-library \
     Sources/QuotaClient.swift Sources/P1Support.swift Sources/Themes.swift Sources/QuotaCard.swift Sources/InterfaceViews.swift \
-    Sources/MotionClock.swift Sources/Sessions.swift Sources/Mascot.swift Sources/MascotMotion.swift Sources/SessionGrid.swift Sources/OfficePeople.swift Sources/Office.swift Sources/OfficeView.swift scripts/ReadmeScreenshots.swift -o build/readme-screenshots
+    Sources/MotionClock.swift Sources/Sessions.swift Sources/Mascot.swift Sources/MascotMotion.swift Sources/SessionGrid.swift Sources/OfficePeople.swift Sources/Office.swift Sources/OfficeRoom.swift Sources/OfficeView.swift scripts/ReadmeScreenshots.swift -o build/readme-screenshots
 build/readme-screenshots "$out" "$frames"
 # oxipng skips the animated sessions.png and office.png: it would drop the animation.
 if command -v oxipng >/dev/null; then find "$out" -maxdepth 1 -name '*.png' ! -name sessions.png ! -name office.png -exec oxipng -q -o 4 --strip safe {} +; fi

@@ -19,7 +19,7 @@ swiftc -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$PWD/build/mod
 build/card-tests
 swiftc -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$PWD/build/module-cache" -parse-as-library Sources/MotionClock.swift Sources/Sessions.swift Sources/Mascot.swift Sources/MascotMotion.swift Sources/SessionGrid.swift Tests/SessionMascotTests.swift -o build/session-mascot-tests
 build/session-mascot-tests
-swiftc -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$PWD/build/module-cache" -parse-as-library Sources/MotionClock.swift Sources/Sessions.swift Sources/Mascot.swift Sources/MascotMotion.swift Sources/SessionGrid.swift Sources/OfficePeople.swift Sources/Office.swift Sources/OfficeView.swift Tests/OfficeArtTests.swift -o build/office-art-tests
+swiftc -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$PWD/build/module-cache" -parse-as-library Sources/MotionClock.swift Sources/Sessions.swift Sources/Mascot.swift Sources/MascotMotion.swift Sources/SessionGrid.swift Sources/OfficePeople.swift Sources/Office.swift Sources/OfficeRoom.swift Sources/OfficeView.swift Tests/OfficeArtTests.swift -o build/office-art-tests
 build/office-art-tests
 
 swiftc -module-cache-path "$PWD/build/module-cache" Sources/QuotaClient.swift Sources/P1Support.swift Sources/Themes.swift Widget/SharedSnapshot.swift Tests/TestDefaults.swift Tests/WidgetSnapshotTests.swift -o build/widget-snapshot-tests
