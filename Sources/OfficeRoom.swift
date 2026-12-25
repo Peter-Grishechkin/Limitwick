@@ -400,8 +400,9 @@ extension OfficeArt {
             c.fill(13, 0, 8, 2, P.steel.base); c.fill(13, 0, 8, 1, 0xA6EAFF); c.fill(16, 1, 2, 1, 0xF4FAFF); c.fill(20, 1, 1, 1, P.steel.deep)
             c.tones(["LLbbs.", ".dGGd.", "..gg..", "..gG..", ".gggG."], 7, 0, P.leaf, ["g": gold.light, "G": gold.shade])
             c.fill(1, 4, 4, 2, P.sheet); c.fill(2, 3, 4, 2, P.sheet); c.fill(2, 5, 3, 1, P.sheetShade); c.set(3, 4, P.coral.base)
-            // The lamp stands clear of the bubbles of the visitors; the tray is for reports.
-            c.fill(25, 3, 10, 4, P.steel.deep); c.fill(26, 4, 8, 2, P.steel.shade); c.fill(25, 3, 10, 1, P.steel.base); c.fill(25, 6, 10, 1, P.steel.base)
+            // The lamp and the tray for reports stand between the bubbles of the three visitors; a photo is at the end.
+            c.fill(22, 3, 7, 4, P.steel.deep); c.fill(23, 4, 5, 2, P.steel.shade); c.fill(22, 3, 7, 1, P.steel.base); c.fill(22, 6, 7, 1, P.steel.base)
+            c.fill(30, 1, 5, 5, gold.base); c.fill(30, 1, 5, 1, gold.light); c.fill(34, 2, 1, 4, gold.shade); c.fill(31, 2, 3, 2, 0x9CD8FA); c.fill(31, 4, 3, 1, P.leaf.base); c.fill(30, 6, 5, 1, t.deep)
             return c.image()
         }
     }

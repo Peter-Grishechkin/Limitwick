@@ -165,7 +165,7 @@ enum OfficeArt {
         }
     }
     static func paper(_ failed: Bool) -> CGImage {
-        OfficeSprites.image("paper|\(failed)", (4, 3)) { c in c.fill(0, 0, 4, 3, 0xF4F1EA); c.fill(1, 1, 2, 1, failed ? red : green) }
+        OfficeSprites.image("paper|\(failed)", (4, 3)) { c in c.fill(0, 0, 4, 2, 0xFBF7EA); c.fill(0, 2, 4, 1, 0xD3CDBF); c.fill(1, 1, 2, 1, failed ? red : green) }
     }
 }
 
@@ -327,7 +327,7 @@ struct OfficeScene {
         // Reports in the tray, a pixel each, up to six in the stack.
         for (i, failed) in tray.prefix(6).enumerated() {
             let sheet = OfficeArt.paper(failed)
-            signs.append(OfficeDraw(id: "tray\(i)", image: sheet, rect: rect(39 + Double(i % 2), 53.0 - Double(i), sheet)))
+            signs.append(OfficeDraw(id: "tray\(i)", image: sheet, rect: rect(35 + Double(i % 2), 53.0 - Double(i), sheet)))
         }
         let table = OfficeArt.meetingTable()
         add(64, 119, [OfficeDraw(id: "table", image: table, rect: rect(82, 50, table))])
