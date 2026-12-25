@@ -11,7 +11,7 @@ struct OfficePoint: Equatable, Hashable {
     init(_ x: Double, _ y: Double) { self.x = x; self.y = y }
 }
 
-enum OfficeFacing: Equatable { case down, up, left, right }
+enum OfficeFacing: Hashable { case down, up, left, right }
 
 /// Where an employee or a helper stands or sits.
 enum OfficePlace: Hashable {
@@ -390,11 +390,6 @@ final class OfficeDirector {
         sessions.filter { $0.unseen == true && $0.finished != nil && delivered[$0.key] == $0.finished }
             .sorted { ($0.finished ?? 0) < ($1.finished ?? 0) }.map { $0.outcome == .failed }
     }
-    /// The end of the last walk or dissolve, for the window's clock.
-    func busyUntil() -> TimeInterval {
-        walkers.values.map { max($0.trip?.end ?? 0, ($0.vanishing ?? -1) + Self.vanishTime) }.max() ?? 0
-    }
-
     /// Places everyone for the sessions shown, at `now`; returns true when anything about the walkers changed.
     /// Without `animate` (Reduce Motion, a covered window) everyone is simply at their place.
     @discardableResult

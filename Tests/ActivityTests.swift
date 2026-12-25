@@ -1,34 +1,76 @@
 import Foundation
+import AppKit
 import Darwin
-import Lottie
 
 @main struct ActivityTests {
     static func main() throws {
-        for name in ["loading", "edit", "terminal", "alertTriangle", "checkmark"] {
-            let path = "Resources/useAnimations/\(name).json"
-            precondition(LottieAnimation.filepath(path) != nil, "Could not load \(path)")
-        }
         let idle = ActivityBarLayout(codex: true, claude: true, codexActive: false, claudeActive: false)
         let one = ActivityBarLayout(codex: true, claude: true, codexActive: false, claudeActive: true)
         let both = ActivityBarLayout(codex: true, claude: true, codexActive: true, claudeActive: true)
         precondition(idle.width == 110 && idle.codexIcon == nil && idle.claudeIcon == nil)
         precondition(one.width == 132 && one.claudeIcon != nil && one.codexIcon == nil)
         precondition(both.width == 154 && both.codexIcon != nil && both.claudeIcon != nil)
-        // The menu bar icon steps like the Sessions window, never at the display rate: a whole number of steps per loop,
-        // a loop wraps to its first frame, the checkmark ends on its last frame and stops.
-        for (state, name) in [(ActivityDisplay.working, "loading"), (.tool, "terminal"), (.completed, "checkmark")] {
-            let length = LottieAnimation.filepath("Resources/useAnimations/\(name).json")!.duration
-            let step = ActivityIcon.step(state, length: length), steps = (length / step).rounded()
-            precondition(step >= SessionLook.fastTick * 0.9 && abs(steps * step - length) < 1e-9, "\(name): \(step) s")
-            precondition(state == .completed || step >= SessionLook.waitTick * 0.9, "\(name) steps no faster than the Sessions window")
-            let once = state == .completed, last = Int(steps)
-            if once {
-                precondition(ActivityIcon.time(at: last, step: step, length: length, once: true) == length)
-                precondition(ActivityIcon.time(at: last + 1, step: step, length: length, once: true) == nil)
-            } else {
-                precondition(abs(ActivityIcon.time(at: last, step: step, length: length, once: false)!) < 1e-9 || abs(ActivityIcon.time(at: last, step: step, length: length, once: false)! - length) < 1e-9)
-                precondition(abs(ActivityIcon.time(at: last + 1, step: step, length: length, once: false)! - step) < 1e-9)
-            }
+        // The menu bar icon: 5 × 5 dots; no more than six pictures a second on average, never the display rate; every state has its own still.
+        for state in ActivityDisplay.allCases {
+            let frames = ActivityDots.frames(state)
+            precondition(frames.allSatisfy { $0.levels.count == 25 && $0.levels.allSatisfy((0...3).contains) && $0.hold > 0 }, "\(state)")
+            precondition(state == .completed || frames.allSatisfy { $0.hold % 2 == 0 }, "\(state): changes together with the mascots")
+            precondition(ActivityDots.changesPerSecond(state) <= 6, "\(state): \(ActivityDots.changesPerSecond(state)) pictures a second")
+            precondition(zip(frames, frames.dropFirst()).allSatisfy { $0.levels != $1.levels }, "\(state): every picture is a change")
+            precondition(ActivityDots.still(state).levels.contains(3), "\(state): the still picture is lit")
+        }
+        precondition(Set(ActivityDisplay.allCases.map { ActivityDots.still($0).levels }).count == 3)
+        precondition(Double(ActivityDots.ticks(.completed)) * MotionClock.tick < 3, "the check is done before the monitor hides it")
+        // The clock: one timer for all, due steps run together, nil ends a client, a gone owner is dropped, a clock set back does not freeze it.
+        do {
+            var time: TimeInterval = 1_000
+            let clock = MotionClock(now: { time }), a = NSObject(), b = NSObject()
+            var steps: [String] = []
+            clock.start(a, after: 2) { steps.append("a"); return 2 }
+            clock.start(b, after: 4) { steps.append("b"); return nil }
+            time += MotionClock.tick; clock.fire()
+            precondition(steps.isEmpty, "nothing is due after one tick")
+            time += MotionClock.tick; clock.fire()
+            time += 2 * MotionClock.tick; clock.fire()
+            precondition(steps.filter { $0 == "a" }.count == 2 && steps.filter { $0 == "b" }.count == 1, "\(steps)")
+            time += 2 * MotionClock.tick; clock.fire()
+            precondition(steps.filter { $0 == "b" }.count == 1 && !clock.idle, "b ended, a goes on")
+            clock.start(b, after: 1, even: true) { steps.append("even \(MotionClock.tick(at: time) % 2)"); return 2 }
+            for _ in 0..<5 { time += MotionClock.tick; clock.fire() }
+            precondition(steps.contains("even 0") && !steps.contains("even 1") && !steps.contains("even -1"), "\(steps)")
+            clock.stop(b); steps.removeAll { $0 != "a" }
+            let before = steps.count
+            time -= 3600; clock.fire()
+            precondition(steps.count == before + 1, "an hour back: the next step comes at once")
+            clock.stop(a)
+            precondition(clock.idle, "no timer without clients")
+            var gone: NSObject? = NSObject()
+            clock.start(gone!, after: 1) { steps.append("gone"); return 1 }
+            gone = nil
+            time += MotionClock.tick; clock.fire()
+            precondition(clock.idle && !steps.contains("gone"), "a view that is gone does not step")
+        }
+        // The icon: the same state again does not restart the loop, the check plays once, Reduce Motion shows one picture.
+        do {
+            var time: TimeInterval = 2_000
+            let icon = ActivityIcon(frame: NSRect(x: 0, y: 0, width: 19, height: 19))
+            icon.clock = MotionClock(now: { time })
+            func run(_ ticks: Int) { for _ in 0..<ticks { time += MotionClock.tick; icon.clock.fire() } }
+            icon.show(.working, reduceMotion: false)
+            run(4)
+            let shown = icon.dots
+            precondition(!icon.isHidden && shown != ActivityDots.frames(.working)[0])
+            icon.show(.working, reduceMotion: false)
+            precondition(icon.dots == shown, "a limits refresh does not restart the animation")
+            icon.show(.completed, reduceMotion: false)
+            run(100)
+            precondition(icon.dots == ActivityDots.frames(.completed).last && icon.clock.idle, "the check ends and nothing runs")
+            icon.show(.completed, reduceMotion: true)
+            precondition(icon.dots == ActivityDots.still(.completed) && icon.clock.idle, "turning Reduce Motion on takes effect at once")
+            icon.show(nil, reduceMotion: true)
+            precondition(icon.isHidden && icon.dots == nil)
+            icon.show(.working, reduceMotion: true)
+            precondition(icon.dots == ActivityDots.still(.working) && icon.clock.idle)
         }
         let single = ActivityBarLayout(codex: false, claude: true, codexActive: true, claudeActive: false)
         precondition(single.width == 34 && single.codexIcon == nil && single.claudeIcon == nil)

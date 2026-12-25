@@ -1,62 +1,89 @@
 import Foundation
 import CoreGraphics
 
-// The Office drawing: faces stay visible at a desk, a figure turned away has none, a turned one keeps its face,
-// and the little sprites have the sizes the layout counts on.
+// The Office drawing: faces stay visible at a desk, a figure turned away has none, walks have four drawings, and with everyone
+// asleep nothing in the room moves.
 
 func check(_ condition: @autoclosure () -> Bool, _ message: String, line: UInt = #line) {
     if !condition() { fatalError("FAILED (line \(line)): \(message)") }
 }
 
 @main struct OfficeArtTests {
+    /// The rows a face takes in the picture of a person: those that change with its expression.
+    static func faceRows(_ wearer: MascotWearer, _ pose: OfficePose) -> [Int] {
+        var other = pose; other.eyes = pose.eyes == .crossed ? .wide : .crossed
+        let a = OfficePeople.draw(wearer, pose), b = OfficePeople.draw(wearer, other)
+        return (0..<a.height).filter { y in (0..<a.width).contains { a[$0, y] != b[$0, y] } }
+    }
     @MainActor static func main() {
-        let face: Set<Character> = ["E", "L", "g", "G", "R"]
-        func count(_ rows: [[Character]]) -> Int { rows.joined().filter { face.contains($0) }.count }
+        let now: TimeInterval = 1_800_000_000
         for provider in [SessionProvider.claude, .codex] {
-            for outfit in [SessionOutfit(), SessionOutfit(headwear: .crown, eyewear: .sunglasses), SessionOutfit(headwear: .headphones, eyewear: .monocle)] {
-                let rows = SessionMascot.pose(provider, look: SessionLook(lift: 1), lookUp: false, outfit: outfit)
-                check(count(OfficeArt.turn(rows, .up)) == 0, "\(provider) turned away shows no face")
-                check(OfficeArt.turn(rows, .down) == rows, "facing you is the pose itself")
-                for side in [OfficeFacing.left, .right] {
-                    let turned = OfficeArt.turn(rows, side)
-                    check(count(turned) == count(rows), "\(provider) turned \(side) keeps its face")
-                    check(turned.map(\.count) == rows.map(\.count) && turned.count == rows.count, "same size")
+            let wearer = MascotWearer(provider)
+            for facing in [OfficeFacing.down, .left, .right, .up] {
+                let steps = (0..<4).map { OfficePeople.walk($0, facing, provider) }
+                let pictures = steps.map { OfficePeople.draw(wearer, $0).pixels }
+                check(pictures[0] != pictures[2] && (0..<4).allSatisfy { pictures[$0] != pictures[($0 + 1) % 4] }, "\(provider) walks \(facing): every step is a change")
+                check(steps.allSatisfy { faceRows(wearer, $0).isEmpty == (facing == .up) }, "\(provider) turned \(facing): a face unless it is turned away")
+            }
+            for act in MascotMotion.all {
+                for seated in [false, true] {
+                    let clip = OfficePeople.clip(act, seated: seated, provider)
+                    check(clip.once == act.once || clip.cuts.count == 1, "\(provider) \(act): plays like its tile")
+                    check(clip.once || 48 % clip.ticks == 0, "\(provider) \(act): \(clip.ticks) ticks fit the README loop")
+                    check(clip.once || clip.cuts.count == 1 || clip.cuts.allSatisfy { $0.hold % 2 == 0 }, "\(provider) \(act): a loop changes on even ticks")
+                    check(clip.changesPerSecond <= (clip.once ? 7.5 : 6.25) + 0.001, "\(provider) \(act): \(clip.changesPerSecond) pictures a second")
                 }
             }
         }
-        check(OfficeArt.helperRows.allSatisfy { $0.count == 8 } && OfficeArt.helperRows.count == 7, "helpers are 8 × 7")
-        check(OfficeArt.bubbleRows.allSatisfy { $0.count == 11 }, "the bubble rows are even")
-        check(OfficeArt.boss(lookingDown: false).width == 16 && OfficeArt.boss(lookingDown: false).height == 12, "the boss is a mascot's size")
+        check(48 % OfficePeople.bossListens.ticks == 0 && OfficePeople.bossListens.changesPerSecond < 3, "the boss")
         check(OfficeArt.label("+12", OfficeArt.orange).width == 13, "three characters of four pixels and a margin")
+        for kind in [ToolKind.edit, .shell, .read, .search, .web, .agent, .plan, .mcp, .other] {
+            let (rows, palette) = OfficeArt.icon(.tool(kind))
+            check(rows.count <= 8 && rows.allSatisfy { $0.count == 9 && $0.allSatisfy { $0 == "." || palette[$0] != nil } }, "\(kind): an icon of its colours that fits its bubble")
+        }
 
-        // At a desk, the eyes and the Codex prompt are above the desk and clear of the laptop lid.
-        let now: TimeInterval = 1_800_000_000
+        // At a desk, the eyes and the Codex prompt are above the desk and clear of the laptop lid, whatever the person does there.
         for provider in [SessionProvider.claude, .codex] {
             let session = Session(provider: provider, id: "face-\(provider.rawValue)", name: "x", state: .working, started: now - 60, turnStarted: now - 60, changed: now - 60)
             let office = OfficeDirector()
             office.update([session], now: now, animate: false)
-            let desk = office.desks[session.key]!
-            let scene = OfficeScene(sessions: [session], walkers: Array(office.walkers.values), desks: office.desks)
-            let draws = scene.frame(at: now, motion: false).draws
-            let s = OfficeLayout.scale
-            let seat = OfficePlan.seat(desk)
-            guard let person = draws.first(where: { $0.rect.width == 16 * s && $0.rect.height == 12 * s }),
-                  let deskDraw = draws.first(where: { $0.rect.width == 22 * s && abs($0.rect.midX - CGFloat(seat.x) * s) < 1 }) else {
-                check(false, "\(provider): person and desk are drawn"); continue
-            }
-            let lid = CGRect(x: deskDraw.rect.minX + 8 * s, y: deskDraw.rect.minY, width: 6 * s, height: 2 * s)
-            let surface = deskDraw.rect.minY + 2 * s
-            let rows = SessionMascot.pose(provider, look: SessionLook.of(session, moment: nil, now: now, motion: false), lookUp: false)
-            for (y, row) in rows.enumerated() {
-                for (x, mark) in row.enumerated() where mark == "E" {
-                    let pixel = CGRect(x: person.rect.minX + CGFloat(x) * s, y: person.rect.minY + CGFloat(y) * s, width: s, height: s)
-                    check(!pixel.intersects(lid), "\(provider): face pixel (\(x), \(y)) is not behind the laptop")
-                    check(pixel.maxY <= surface, "\(provider): face pixel (\(x), \(y)) is above the desk")
+            let desk = office.desks[session.key]!, s = OfficeLayout.scale
+            for (tool, step) in [(nil, 0), (SessionTool(id: "a", kind: .shell), 0), (SessionTool(id: "a", kind: .shell), 12), (SessionTool(id: "a", kind: .read), 6)] as [(SessionTool?, Int)] {
+                let time = now + Double(step) * MotionClock.tick + 0.01
+                let scene = OfficeScene(sessions: [session], walkers: Array(office.walkers.values), desks: office.desks, running: tool.map { [session.key: $0] } ?? [:])
+                let draws = scene.frame(at: time, motion: true).draws
+                guard let person = draws.first(where: { $0.id == "w:" + session.key }), let front = draws.first(where: { $0.id == "desk\(desk)" }) else {
+                    check(false, "\(provider): person and desk are drawn"); continue
                 }
+                let look = SessionLook.of(session, moment: nil, tool: tool, now: time, motion: true)
+                let rows = faceRows(MascotWearer(session), OfficePeople.clip(look.act, seated: true, provider).pose(at: look.tick!))
+                // The lid starts at the top of the desk's picture; the last row of the Codex screen may dip behind it.
+                let covered = rows.filter { person.rect.minY + CGFloat($0 + 1) * s > front.rect.minY }.count
+                check(rows.count - covered >= 2 && covered <= (provider == .codex ? 1 : 0), "\(provider) \(look.act): \(covered) of \(rows.count) face rows behind the laptop")
+                // The person is drawn before the desk, so the desk hides the legs.
+                check(draws.firstIndex { $0.id == person.id }! < draws.firstIndex { $0.id == front.id }!, "\(provider): behind the desk")
             }
-            // The person is drawn before the desk, so the desk hides the legs.
-            let order = draws.firstIndex { $0.rect == person.rect }!, deskOrder = draws.firstIndex { $0.rect == deskDraw.rect }!
-            check(order < deskOrder, "\(provider): behind the desk")
+        }
+        // Rest costs nothing: with everyone asleep the room asks for no next picture and draws the same one; work and walks do.
+        do {
+            func session(_ id: String, _ state: SessionState) -> Session { Session(provider: .claude, id: id, name: id, state: state, started: now - 60, turnStarted: now - 60, changed: now - 60) }
+            func room(_ sessions: [Session], agents: [String: Int] = [:]) -> OfficeScene {
+                let office = OfficeDirector()
+                office.update(sessions, agents: agents, now: now, animate: false)
+                return OfficeScene(sessions: sessions, walkers: Array(office.walkers.values), desks: office.desks, agents: agents)
+            }
+            let asleep = room([session("a", .idle), session("b", .idle)])
+            check(asleep.next(at: now) == nil, "a sleeping office stands still")
+            check(zip(asleep.frame(at: now, motion: true).draws, asleep.frame(at: now + 1.3, motion: true).draws).allSatisfy { $0.image === $1.image && $0.rect == $1.rect }, "and looks the same")
+            check(room([]).next(at: now) == nil, "so does an empty one")
+            for scene in [room([session("a", .working)]), room([session("a", .waiting)]), room([session("a", .working)], agents: ["claude:a": 2])] {
+                check((1...4).contains(scene.next(at: now) ?? 0), "work moves at the pace of the steam or faster")
+            }
+            let office = OfficeDirector()
+            office.update([session("a", .working)], now: now, animate: true)
+            office.update([session("a", .waiting)], now: now + 6, animate: true)
+            let walking = OfficeScene(sessions: [session("a", .waiting)], walkers: Array(office.walkers.values), desks: office.desks)
+            check(walking.next(at: now + 6.5) == 1, "a walk steps with every tick")
         }
         // Someone walking out is no longer among the sessions shown, but is still drawn until the door.
         do {

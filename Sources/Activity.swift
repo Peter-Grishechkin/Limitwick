@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import Darwin
-import Lottie
 
 struct ActivityEvent: Decodable {
     let event: String
@@ -16,11 +15,8 @@ struct ActivityEvent: Decodable {
     let category: String?
 }
 
-enum ActivityDisplay: Equatable {
+enum ActivityDisplay: Equatable, CaseIterable {
     case working, tool, completed
-    var icon: String {
-        switch self { case .working: return "loading"; case .tool: return "terminal"; case .completed: return "checkmark" }
-    }
     var label: String {
         switch self { case .working: return "Codex working"; case .tool: return "Codex using a tool"; case .completed: return "Codex finished" }
     }
@@ -157,51 +153,137 @@ struct ActivityBarLayout {
     }
 }
 
-final class ActivityIcon: LottieAnimationView {
-    private var stepper: Timer?
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    func show(_ state: ActivityDisplay?) {
-        stop(); stepper?.invalidate(); stepper = nil
-        guard let state = state else { isHidden = true; return }
-        animation = LottieAnimation.named(state.icon, bundle: .main, subdirectory: "useAnimations")
-        guard let length = animation?.duration, length > 0 else { isHidden = true; return }
-        isHidden = false
-        recolor()
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { currentProgress = state == .completed ? 1 : 0.5; return }
-        // Steps like the Sessions window instead of play(): a playing Lottie redraws the menu bar at the display rate, and that cost
-        // WindowServer about 10 points of CPU for as long as any session worked (MacBook Air M3, measured 2026-12-20).
-        let step = Self.step(state, length: length), once = state == .completed
-        var index = 0
-        currentTime = 0
-        let timer = Timer(timeInterval: step, repeats: true) { [weak self] timer in
-            index += 1
-            guard let self, let time = Self.time(at: index, step: step, length: length, once: once) else { timer.invalidate(); return }
-            self.currentTime = time
+/// The menu bar animation: a 5 × 5 field of dots, each at one of four sizes. A drop spreads its rings while the agent thinks,
+/// arrows run to the right while a tool works, a check is dotted in when the turn is done.
+struct ActivityDots: Equatable {
+    /// Sizes of the 25 dots, row by row from the top: 0 is the resting field, 3 the brightest.
+    var levels: [Int]
+    /// How long the picture stays, in ticks of the shared clock.
+    var hold: Int
+
+    static let side = 5
+    private static func field(_ hold: Int, _ level: (Int, Int) -> Int) -> ActivityDots {
+        ActivityDots(levels: (0..<side * side).map { max(0, min(3, level($0 % side, $0 / side))) }, hold: hold)
+    }
+    /// The pictures of a state. Uneven holds give the rhythm: a ring runs and then the field rests for a moment.
+    static func frames(_ state: ActivityDisplay) -> [ActivityDots] {
+        switch state {
+        case .working:
+            // Rings by distance from the middle: 0, 1, 1.4, 2, 2.2, 2.8 become 0...3.
+            func ring(_ x: Int, _ y: Int) -> Int { [0, 1, 1, 2, 2, 3][[0, 1, 2, 4, 5, 8].firstIndex(of: (x - 2) * (x - 2) + (y - 2) * (y - 2))!] }
+            let waves: [[Int]] = [[2, 0, 0, 0], [3, 1, 0, 0], [2, 3, 1, 0], [1, 2, 3, 1], [0, 1, 2, 3], [0, 0, 1, 2], [0, 0, 0, 1]]
+            return zip(waves, [2, 2, 2, 2, 2, 2, 4]).map { wave, hold in field(hold) { wave[ring($0, $1)] } }
+        case .tool:
+            // An arrow crosses the field and leaves a fading trail.
+            return (0..<7).map { step in
+                field(step == 6 ? 4 : 2) { x, y in
+                    let tip = step + 1 - abs(y - 2), behind = tip - x
+                    return behind < 0 ? 0 : [3, 2, 1][safe: behind] ?? 0
+                }
+            }
+        case .completed:
+            // Dot by dot along the check: 0 at its short end, 4 at the long one.
+            let check = [15: 0, 21: 1, 17: 2, 13: 3, 9: 4]
+            func drawn(_ count: Int, _ level: Int) -> (Int, Int) -> Int { { x, y in (check[y * side + x] ?? side) < count ? level : 0 } }
+            var frames = (1...5).map { field(1, drawn($0, 3)) }
+            // It lands with a flash of the whole field, then stands.
+            frames.append(field(1) { x, y in drawn(5, 3)(x, y) == 3 ? 3 : 1 })
+            frames.append(field(1, drawn(5, 2)))
+            frames.append(field(22, drawn(5, 3)))
+            frames.append(field(2, drawn(5, 2))); frames.append(field(2, drawn(5, 1)))
+            return frames
         }
-        // Common modes: the icon keeps stepping while a menu is open.
-        RunLoop.main.add(timer, forMode: .common)
-        stepper = timer
     }
-    /// The Sessions window's steps: 0.16 s for work and tools, 0.08 s for the short checkmark. Rounded so that a whole number
-    /// of steps fills one loop and every loop shows the same frames.
-    static func step(_ state: ActivityDisplay, length: TimeInterval) -> TimeInterval {
-        let target = state == .completed ? SessionLook.fastTick : SessionLook.waitTick
-        return length / max(1, (length / target).rounded())
+    /// The picture that tells the state without motion.
+    static func still(_ state: ActivityDisplay) -> ActivityDots {
+        let frames = frames(state)
+        switch state { case .working: return frames[3]; case .tool: return frames[3]; case .completed: return frames[7] }
     }
-    /// Where step `index` shows the animation: a loop wraps around, the checkmark ends on its last frame and then stops (nil).
-    static func time(at index: Int, step: TimeInterval, length: TimeInterval, once: Bool) -> TimeInterval? {
-        let time = Double(index) * step
-        guard once else { return time.truncatingRemainder(dividingBy: length) }
-        return time < length + step / 2 ? min(time, length) : nil
+    static func ticks(_ state: ActivityDisplay) -> Int { frames(state).reduce(0) { $0 + $1.hold } }
+    /// Pictures per second: what the menu bar has to redraw.
+    static func changesPerSecond(_ state: ActivityDisplay) -> Double { Double(frames(state).count) / (Double(ticks(state)) * MotionClock.tick) }
+
+    /// Fills the dots in a square of `size` points; `up` is true when y grows upwards.
+    func draw(in context: CGContext, size: CGFloat, color: CGColor, up: Bool = true) {
+        let pitch = size / (CGFloat(Self.side) + 0.25), radii: [CGFloat] = [0.17, 0.27, 0.38, 0.46], alphas: [CGFloat] = [0.32, 0.55, 0.85, 1]
+        let origin = (size - pitch * CGFloat(Self.side - 1)) / 2
+        for (i, level) in levels.enumerated() {
+            let row = i / Self.side, r = radii[level] * pitch
+            let center = CGPoint(x: origin + CGFloat(i % Self.side) * pitch, y: origin + CGFloat(up ? Self.side - 1 - row : row) * pitch)
+            context.setFillColor(color.copy(alpha: color.alpha * alphas[level]) ?? color)
+            context.fillEllipse(in: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
+        }
     }
-    private func recolor() {
-        // Follows the menu bar like the provider marks and bars: dark on a light bar, light on a dark one.
-        var color = NSColor.white
-        effectiveAppearance.performAsCurrentDrawingAppearance { color = NSColor.labelColor.usingColorSpace(.deviceRGB) ?? .white }
-        let provider = ColorValueProvider(LottieColor(r: Double(color.redComponent), g: Double(color.greenComponent), b: Double(color.blueComponent), a: Double(color.alphaComponent)))
-        setValueProvider(provider, keypath: AnimationKeypath(keypath: "**.Color"))
+}
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}
+
+/// Shows the dots in the menu bar. The picture changes about five times a second, never at the display rate: an animation played
+/// at that rate cost WindowServer about 10 points of CPU while any session worked (MacBook Air M3, 2026-12-20). A step swaps the
+/// contents of the layer; draw() in a status item cost the app 6 % CPU at the same pace, the swap 0.2 % (2026-12-25).
+final class ActivityIcon: NSView {
+    private(set) var state: ActivityDisplay?
+    private(set) var dots: ActivityDots?
+    private var reduced = false
+    private var index = 0
+    var clock = MotionClock.shared
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    /// Starts the state's animation. The same state again changes nothing: a limits refresh must not restart the loop.
+    func show(_ next: ActivityDisplay?, reduceMotion: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) {
+        isHidden = next == nil
+        guard next != state || reduceMotion != reduced else { return }
+        state = next; reduced = reduceMotion; index = 0
+        clock.stop(self)
+        guard let state = next else { dots = nil; return }
+        let frames = ActivityDots.frames(state)
+        set(reduceMotion ? ActivityDots.still(state) : frames[0])
+        guard !reduceMotion else { return }
+        // Loops change on even ticks, like the mascots.
+        clock.start(self, after: frames[0].hold, even: state != .completed) { [weak self] in
+            guard let self = self else { return nil }
+            self.index += 1
+            if state == .completed && self.index >= frames.count { return nil }
+            let frame = frames[self.index % frames.count]
+            self.set(frame)
+            return frame.hold
+        }
     }
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        // Only `render` puts pictures here; AppKit must not ask for them again.
+        layerContentsRedrawPolicy = .never
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    private func set(_ next: ActivityDots) { dots = next; render() }
+    /// Pictures for the current colour and scale, by the sizes of the dots.
+    private var pictures: [[Int]: CGImage] = [:]
+    private func render() {
+        guard let dots = dots, let layer = layer else { return }
+        let scale = window?.backingScaleFactor ?? 2
+        let picture = pictures[dots.levels] ?? {
+            // labelColor follows the menu bar like the provider marks and bars: dark on a light bar, light on a dark one.
+            var color = NSColor.white.cgColor
+            effectiveAppearance.performAsCurrentDrawingAppearance { color = NSColor.labelColor.cgColor }
+            let pixels = Int((min(bounds.width, bounds.height) * scale).rounded())
+            guard let context = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            dots.draw(in: context, size: CGFloat(pixels), color: color)
+            let image = context.makeImage()
+            pictures[dots.levels] = image
+            return image
+        }()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        layer.contentsScale = scale
+        layer.contentsGravity = .resizeAspect
+        layer.contents = picture
+        CATransaction.commit()
+    }
+    private func recolor() { pictures = [:]; render() }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); recolor() }
+    override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); recolor() }
 }
 
 // Claude hooks identify a session, rather than a Codex turn or writer lock.

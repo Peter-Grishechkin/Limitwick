@@ -231,14 +231,14 @@ func saveScene(_ scene: NSBitmapImageRep, _ size: NSSize, appearance: NSAppearan
 func demoID(_ headwear: SessionOutfit.Headwear, _ eyewear: SessionOutfit.Eyewear, hat: Int) -> String {
     for n in 0... {
         let id = "demo-\(n)"
-        if SessionOutfit.of(id) == SessionOutfit(headwear: headwear, eyewear: eyewear) && SessionStore.hat(for: id, count: SessionMascot.hats.count) == hat {
+        if SessionOutfit.of(id) == SessionOutfit(headwear: headwear, eyewear: eyewear) && SessionStore.hat(for: id, count: Mascot.hats.count) == hat {
             return id
         }
     }
     fatalError("no demo ID")
 }
 
-/// Hat colours, by index into SessionMascot.hats.
+/// Hat colours, by index into Mascot.hats.
 enum Hat { static let blue = 0, green = 1, white = 2, purple = 3, yellow = 4, pink = 5 }
 
 /// A demo session whose turn started (or that last changed) `ago` seconds before the demo moment.
@@ -257,11 +257,10 @@ struct DemoTile {
     var session: Session
     var tool: SessionTool? = nil
     var moment: SessionMoment? = nil
-    func look(_ now: TimeInterval, motion: Bool) -> SessionLook { SessionLook.of(session, moment: moment, tool: tool, now: now, motion: motion) }
 }
 
-/// The animation loop: 48 frames of SessionLook.fastTick, 3.84 s. That is a whole number of walking, typing,
-/// cursor and stripe cycles, so the animation loops without a jump.
+/// The animation loop: 48 ticks, 3.84 s. Every looping animation fits into it a whole number of times (SessionMascotTests checks),
+/// so the pictures loop without a jump.
 let loopFrames = 48
 
 /// The Sessions window `t` seconds into the loop. Three tiles change during the loop: a turn finishes, a tool call fails
@@ -275,17 +274,17 @@ func demoTiles(at t: TimeInterval) -> [DemoTile] {
                  tool: SessionTool(id: "edit", kind: .edit)),
         DemoTile(session: demoSession(.claude, .crown, .monocle, hat: Hat.yellow, name: "mobile-app", title: "Plan the v3 onboarding", state: .waiting, ago: 190, context: 410_000)),
     ]
-    // Finishes its turn at 0.48 s: a jump and a check, then it falls asleep with a green light.
-    let finish = 0.48
+    // Finishes its turn at 0.32 s: a jump with confetti and a check, a yawn, and it falls asleep with a green light.
+    let finish = 0.32
     var landing = demoSession(.claude, .beanie, .sunglasses, hat: Hat.purple, name: "landing-page", state: .working, ago: 6 * 60, context: 180_000)
     if t >= finish { landing.state = .idle; landing.changed = demoTime + finish; landing.unseen = true }
     tiles.append(DemoTile(session: landing, moment: t >= finish ? SessionMoment(kind: .finished, at: demoTime + finish) : nil))
-    // A tool call fails at 2.24 s: a shake and "!", then back to work.
+    // A tool call fails at 2.24 s: it jumps back from the "!", then goes back to work.
     let toolError = 2.24
     let api = demoSession(.codex, .beanie, .monocle, hat: Hat.pink, name: "api-server", state: .working, ago: 3 * 60)
     tiles.append(t < toolError ? DemoTile(session: api, tool: SessionTool(id: "read", kind: .read))
                                : DemoTile(session: api, moment: SessionMoment(kind: .toolFailed, at: demoTime + toolError)))
-    // The turn fails at 1.6 s: a shake, crossed eyes, the sunglasses fall off and a red light comes on.
+    // The turn fails at 1.6 s: a jolt, dizzy stars, and it lies on its back beside its hat with a red light.
     let failure = 1.6
     var dotfiles = demoSession(.claude, .topHat, .sunglasses, hat: Hat.white, name: "dotfiles", state: .working, ago: 2 * 60, context: 640_000)
     if t >= failure { dotfiles.state = .idle; dotfiles.changed = demoTime + failure; dotfiles.unseen = true; dotfiles.outcome = .failed }
@@ -309,7 +308,7 @@ struct DemoSessionsWindow: View {
             ForEach(0..<(tiles.count + columns - 1) / columns, id: \.self) { row in
                 HStack(spacing: SessionGridLayout.gap) {
                     ForEach(row * columns..<min(tiles.count, row * columns + columns), id: \.self) { index in
-                        SessionTileView(session: tiles[index].session, now: now, look: tiles[index].look(now, motion: motion))
+                        SessionTileView(session: tiles[index].session, now: now, moment: tiles[index].moment, tool: tiles[index].tool, motion: motion)
                     }
                 }
             }
@@ -337,7 +336,7 @@ func heroTiles() -> [DemoTile] {
 
 @MainActor func tileImage(_ tile: DemoTile, at t: TimeInterval = 0, motion: Bool) -> NSImage {
     let size = NSSize(width: SessionGridLayout.tile.width, height: SessionGridLayout.tile.height)
-    return image(SessionTileView(session: tile.session, now: demoTime + t, look: tile.look(demoTime + t, motion: motion)), size, dark: true)
+    return image(SessionTileView(session: tile.session, now: demoTime + t, moment: tile.moment, tool: tile.tool, motion: motion), size, dark: true)
 }
 
 // MARK: Images
@@ -459,7 +458,7 @@ func renderMenuBar() {
     let size = NSSize(width: window.width + side * 2, height: window.height + side + bottom)
     for frame in 0..<loopFrames {
         // The middle of each frame, so no step boundary falls on a sample.
-        let t = (Double(frame) + 0.5) * SessionLook.fastTick
+        let t = (Double(frame) + 0.5) * MotionClock.tick
         let picture = sessionsImage(demoTiles(at: t), at: t)
         let rep = render(size, appearance: appearances[1].1) {
             drawFloating(picture, in: NSRect(x: side, y: bottom, width: window.width, height: window.height), dark: false)
@@ -478,12 +477,11 @@ func renderMenuBar() {
         (.claude, .crown, .sunglasses, Hat.yellow), (.codex, .crown, .none, Hat.purple),
         (.claude, .headphones, .monocle, Hat.blue), (.codex, .headphones, .sunglasses, Hat.white),
     ]
-    var standing = SessionLook(); standing.lift = 1
     let cell: CGFloat = 80, gap: CGFloat = 8
     let size = NSSize(width: cell * CGFloat(items.count) + gap * CGFloat(items.count - 1), height: cell)
     let mascots = items.map { item in
-        image(SessionMascotView(provider: item.0, hat: item.3, outfit: SessionOutfit(headwear: item.1, eyewear: item.2), look: standing),
-              NSSize(width: SessionMascot.frame.width, height: SessionMascot.frame.height), dark: true)
+        image(SessionMascotView(wearer: MascotWearer(item.0, hat: item.3, outfit: SessionOutfit(headwear: item.1, eyewear: item.2)), pose: MascotPose()),
+              NSSize(width: SessionStage.size.width, height: SessionStage.size.height), dark: true)
     }
     let rep = render(size, appearance: appearances[1].1) {
         for (index, mascot) in mascots.enumerated() {
@@ -491,27 +489,29 @@ func renderMenuBar() {
             let shape = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
             tileFill.setFill(); shape.fill()
             tileBorder.setStroke(); shape.lineWidth = 1; shape.stroke()
-            mascot.draw(in: NSRect(x: box.midX - mascot.size.width / 2, y: box.midY - mascot.size.height / 2, width: mascot.size.width, height: mascot.size.height))
+            // The stage is wider than the box; only its middle holds the mascot.
+            let part = NSRect(x: (mascot.size.width - cell + 8) / 2, y: 0, width: cell - 8, height: mascot.size.height)
+            mascot.draw(in: NSRect(x: box.minX + 4, y: box.midY - mascot.size.height / 2 + 3, width: part.width, height: part.height), from: part, operation: .sourceOver, fraction: 1)
         }
     }
     save(rep, "session-outfits.png")
 }
 
-/// Every tile state with a caption, and the tool icons below: the legend of the Sessions window.
+/// Every tile state with a caption, and the scenes of the tools below: the legend of the Sessions window.
 @MainActor func renderSessionStates() {
     let tiles = demoTiles(at:)
     let states: [(DemoTile, TimeInterval, Bool, String, String)] = [
-        (tiles(0.04)[0], 0.04, true, "Working", "The figure steps in place; the cloud blinks the _ of its >_ face."),
-        (tiles(0.04)[2], 0.04, true, "Running a tool", "Typing hands or a running _, with the kind of tool by the head."),
-        (tiles(2.7)[5], 2.7, true, "Tool failed", "A shake and a red !, then back to work."),
-        (tiles(0)[3], 0, false, "Waiting for you", "Claude Code asks for permission. The caption gets hungrier as it waits."),
-        (tiles(0.88)[4], 0.88, true, "Turn finished", "A jump and a green check, then the mascot falls asleep."),
+        (tiles(0.04)[0], 0.04, true, "Working", "It thinks: a foot taps, the eyes wander, the dots of a thought come and go."),
+        (tiles(0.04)[2], 0.04, true, "Running a tool", "Every kind of tool has its own little scene, shown below."),
+        (tiles(2.7)[5], 2.7, true, "Tool failed", "It jumps back from a red !, then goes back to work."),
+        (tiles(0)[3], 0.12, true, "Waiting for you", "Claude Code asks for permission. The mascot gets hungrier as it waits."),
+        (tiles(0.88)[4], 0.88, true, "Turn finished", "A jump with confetti and a green check, then a yawn and sleep."),
         (DemoTile(session: demoSession(.codex, .cap, .none, hat: Hat.yellow, name: "scraper", state: .idle, ago: 2 * 60, unseen: true)), 0, false,
          "New result", "Green light: the turn finished and you have not opened the session yet."),
         (DemoTile(session: demoSession(.claude, .crown, .none, hat: Hat.green, name: "website", state: .idle, ago: 2 * 3600 + 600, context: 120_000)), 0, false,
          "Idle", "One z under an hour, two under six hours, three after that."),
         (DemoTile(session: demoSession(.claude, .topHat, .sunglasses, hat: Hat.white, name: "dotfiles", state: .idle, ago: 3 * 60, unseen: true, outcome: .failed, context: 640_000)), 0, false,
-         "Failed", "The error knocks the glasses off. The red light stays until you open the session."),
+         "Failed", "The error knocks it over. The red light stays until you open the session."),
         (DemoTile(session: demoSession(.codex, .beanie, .none, hat: Hat.blue, name: "scripts", state: .idle, ago: 40 * 60, outcome: .lost)), 0, false,
          "Lost", "Silent for 30 minutes, or its process exited during a turn."),
     ]
@@ -521,9 +521,14 @@ func renderMenuBar() {
     let text: CGFloat = 170, inner: CGFloat = 14, gap: CGFloat = 22, margin: CGFloat = 8
     let cell = tile.width + inner + text
     let grid = NSSize(width: cell * 3 + gap * 2, height: tile.height * 3 + gap * 2)
-    let chip: CGFloat = 32, toolsTop = margin + grid.height + 34
-    let size = NSSize(width: grid.width + margin * 2, height: toolsTop + chip + 26 + margin)
+    let chip = NSSize(width: 92, height: 68), toolsTop = margin + grid.height + 34
+    let size = NSSize(width: grid.width + margin * 2, height: toolsTop + chip.height + 26 + margin)
     let pictures = states.map { tileImage($0.0, at: $0.1, motion: $0.2) }
+    let scenes = tools.enumerated().map { index, tool -> NSImage in
+        let provider: SessionProvider = index % 2 == 0 ? .claude : .codex, clip = MascotMotion.clip(.tool(tool.0), provider)
+        let wearer = MascotWearer(provider, hat: index % Mascot.hats.count, outfit: SessionOutfit(headwear: SessionOutfit.Headwear.allCases[index % 5], eyewear: .none))
+        return image(SessionMascotView(wearer: wearer, pose: clip.cuts[clip.still].pose), NSSize(width: SessionStage.size.width, height: SessionStage.size.height), dark: true)
+    }
     for (name, appearance) in appearances {
         let dark = isDark(appearance)
         let rep = render(size, appearance: appearance) {
@@ -535,20 +540,16 @@ func renderMenuBar() {
                 paragraph(state.3, in: NSRect(x: textX, y: size.height - top - 40, width: text, height: 20), size: 14, weight: .semibold, color: titleInk(dark))
                 paragraph(state.4, in: NSRect(x: textX, y: size.height - top - 112, width: text, height: 70), size: 12.5, color: mutedInk(dark))
             }
-            // Tool icons in 4 pt pixels on a tile-coloured chip.
+            // One drawing of each tool's scene on a tile-coloured chip, Claude and Codex in turn.
             let step = grid.width / CGFloat(tools.count)
             for (index, tool) in tools.enumerated() {
                 let center = margin + step * (CGFloat(index) + 0.5)
-                let box = NSRect(x: center - chip / 2, y: size.height - toolsTop - chip, width: chip, height: chip)
+                let box = NSRect(x: (center - chip.width / 2).rounded(), y: size.height - toolsTop - chip.height, width: chip.width, height: chip.height)
                 let shape = NSBezierPath(roundedRect: box.insetBy(dx: 0.5, dy: 0.5), xRadius: 6, yRadius: 6)
                 tileFill.setFill(); shape.fill()
                 tileBorder.setStroke(); shape.lineWidth = 1; shape.stroke()
-                rgb(0xB4B9C0).setFill()
-                for (row, line) in (SessionMascot.tools[tool.0] ?? []).enumerated() {
-                    for (column, mark) in line.enumerated() where mark != "." {
-                        NSRect(x: box.minX + 6 + CGFloat(column) * 4, y: box.maxY - 6 - CGFloat(row + 1) * 4, width: 4, height: 4).fill()
-                    }
-                }
+                let part = NSRect(x: 4, y: 0, width: chip.width, height: SessionStage.size.height)
+                scenes[index].draw(in: NSRect(x: box.minX, y: box.minY + 2, width: part.width, height: part.height), from: part, operation: .sourceOver, fraction: 1)
                 label(tool.1, at: NSPoint(x: center - step / 2, y: box.minY - 22), width: step, size: 12, color: mutedInk(dark))
             }
         }
@@ -597,15 +598,8 @@ func officeScene() -> OfficeScene {
     let window = OfficeLayout.size
     let side: CGFloat = 26, bottom: CGFloat = 34
     let size = NSSize(width: window.width + side * 2, height: window.height + side + bottom)
-    // The visitors' waves repeat every 3.92 s, not a whole number of steps, so the loop skips one step of them.
-    // It starts where every visitor rests between waves, so that step falls in the pause.
-    let visitors = scene.sessions.filter { $0.state == .waiting }
-    func resting(_ step: Int) -> Bool {
-        visitors.allSatisfy { !SessionLook.of($0, moment: nil, now: demoTime + (Double(step) + 0.5) * SessionLook.fastTick, motion: true).armUp }
-    }
-    let start = (0..<loopFrames).first { step in (step - 3..<step + 3).allSatisfy(resting) } ?? 0
     for frame in 0..<loopFrames {
-        let t = (Double(start + frame) + 0.5) * SessionLook.fastTick
+        let t = (Double(frame) + 0.5) * MotionClock.tick
         let picture = image(OfficeStill(scene: scene, at: demoTime + t, hour: hour), NSSize(width: window.width, height: window.height), dark: true)
         let rep = render(size, appearance: appearances[1].1) {
             drawFloating(picture, in: NSRect(x: side, y: bottom, width: window.width, height: window.height), dark: false)

@@ -1,133 +1,86 @@
 import Foundation
 import CoreGraphics
 
-// Accessories on the Sessions mascots: they must not hide what a tile says (eyes, the Codex ">_", hands, crossed eyes)
-// and must stay inside the 16 × 12 grid in every pose.
+// The mascots and their animations: every state reads without motion, faces and hats are never hidden, loops fit the README loop
+// and nothing redraws more often than its budget. What an animation costs is how many pictures a second it shows.
 
 func check(_ condition: @autoclosure () -> Bool, _ message: String, line: UInt = #line) {
     if !condition() { fatalError("FAILED (line \(line)): \(message)") }
 }
 
+/// How many pixels differ between two pictures.
+func difference(_ a: PixelGrid, _ b: PixelGrid) -> Int { zip(a.pixels, b.pixels).filter { $0 != $1 }.count }
+
 @main struct SessionMascotTests {
     static func main() {
-        let plain = SessionOutfit()
-        // The cap is today's hat, pixel for pixel.
-        check(SessionMascot.pose(.claude, look: SessionLook(), lookUp: false, outfit: plain).map { String($0) } == [
-            "................", "................", ".....HHHHHH.....", "....HHHHHHHHHHH.",
-            "..############..", "..##E######E##..", "..##E######E##..", "################",
-            "..############..", "..############..", "...#.#....#.#...", "...#.#....#.#...",
-        ], "Claude in a cap looks as before")
-        check(SessionMascot.pose(.codex, look: SessionLook(), lookUp: false, outfit: plain).map { String($0) } == [
-            ".........HHH....", "........HHHHH...", ".......######...", "...###.#######..",
-            "..###E#########.", ".#####E#########", ".######E########", ".#####E#########",
-            ".####E###EEE####", "..#############.", "...SSSSSSSSSSS..", "................",
-        ], "Codex in a cap looks as before")
-
-        let marks = Set(".#ESHhKkWBLgGR")
-        let eyewearMarks = Set("LgGR")
-        let poses: [(String, SessionLook)] = [
-            ("rest", SessionLook()),
-            ("working", SessionLook(lift: 1, bold: true)),
-            ("left legs up", SessionLook(lift: 1, legs: .leftUp)),
-            ("typing left", SessionLook(lift: 1, typing: .left)),
-            ("typing right", SessionLook(lift: 1, typing: .right)),
-            ("waving", SessionLook(lift: 1, armUp: true)),
-            ("asleep", SessionLook(eyesClosed: true, awake: 0)),
-            ("blink", SessionLook(lift: 1, cursor: false)),
-            ("cursor 1", SessionLook(lift: 1, cursorShift: 1)),
-            ("cursor 2", SessionLook(lift: 1, cursorShift: 2)),
-            ("crossed", SessionLook(eyesClosed: true, awake: 0, crossed: true)),
-            ("jump", SessionLook(lift: 2)),
-            ("jump top", SessionLook(lift: 3)),
-        ]
-        // The z's of a long sleep in the frame's points (SessionHintView draws them 4 × 4 of 2 pt).
-        let zeds = SessionMascot.zeds.map { CGRect(x: $0.x, y: $0.y, width: 8, height: 8) }
-
-        // The badge in the mascot frame's points: 6 pt from the tile's corner, a 10 pt icon, a 2 pt gap and 6.2 pt per digit.
-        // The frame is centred across the tile and starts about a point below its top.
-        let badge = CGRect(x: 6 - (SessionGridLayout.tile.width - SessionMascot.frame.width) / 2, y: 5, width: 18.2, height: 10)
-        let wideBadge = CGRect(x: badge.minX, y: badge.minY, width: badge.width + 6.2, height: badge.height)
-
-        // Claude and Codex start on one line: Claude's head (row 4) and the Codex bump (row 2), and their caps.
-        for lift in 0...1 {
-            check(SessionMascot.y(row: 4, lift: lift, provider: .claude) == SessionMascot.y(row: 2, lift: lift, provider: .codex), "heads on one line")
-            let capTop = { (provider: SessionProvider) in
-                SessionMascot.pose(provider, look: SessionLook(lift: lift), lookUp: false).firstIndex { $0.contains("H") }
-                    .map { SessionMascot.y(row: $0, lift: lift, provider: provider) }
-            }
-            check(capTop(.claude) == capTop(.codex), "caps on one line")
-        }
-
-        for provider in [SessionProvider.claude, .codex] {
-            for headwear in SessionOutfit.Headwear.allCases {
-                for eyewear in SessionOutfit.Eyewear.allCases {
-                    let outfit = SessionOutfit(headwear: headwear, eyewear: eyewear)
-                    for (name, look) in poses {
-                        for lookUp in [false, true] where !(lookUp && look.crossed) {
-                            let rows = SessionMascot.pose(provider, look: look, lookUp: lookUp, outfit: outfit)
-                            let what = "\(provider) \(headwear) \(eyewear) \(name)\(lookUp ? " looking up" : "")"
-                            check(rows.count == 12 && rows.allSatisfy { $0.count == 16 }, "\(what): 16 × 12 grid")
-                            check(rows.joined().allSatisfy(marks.contains), "\(what): every mark has a colour")
-                            // Inside the frame in every pose; standing or resting, 2 pixels of air above the tallest hat.
-                            for (y, row) in rows.enumerated() where row.contains(where: { $0 != "." }) {
-                                let top = SessionMascot.y(row: y, lift: look.lift, provider: provider)
-                                check(top >= 0 && top + 4 <= SessionMascot.frame.height, "\(what): row \(y) inside the frame")
-                                if look.lift <= 1 { check(top >= 8, "\(what): row \(y) keeps off the top edge") }
-                                // The agents badge in the top-left corner: one digit clears every pose, two digits all but the jump.
-                                for (x, mark) in row.enumerated() where mark != "." {
-                                    let pixel = CGRect(x: CGFloat(x) * 4, y: top, width: 4, height: 4)
-                                    check(!pixel.intersects(look.lift <= 1 ? wideBadge : badge), "\(what): pixel \(x),\(y) under the agents badge")
-                                }
-                            }
-                            let up = lookUp ? 1 : 0
-                            if look.crossed {
-                                // A failed turn knocks the eyewear off and keeps the crosses.
-                                check(!rows.joined().contains(where: eyewearMarks.contains), "\(what): no eyewear on crossed eyes")
-                                if provider == .claude {
-                                    for (x, y) in [(3, 4), (5, 4), (4, 5), (3, 6), (5, 6), (10, 4), (12, 4), (11, 5), (10, 6), (12, 6)] {
-                                        check(rows[y][x] == "E", "\(what): crossed eye at \(x),\(y)")
-                                    }
-                                } else {
-                                    for (x, y) in [(9, 6), (11, 6), (10, 7), (9, 8), (11, 8)] { check(rows[y][x] == "E", "\(what): >x at \(x),\(y)") }
-                                }
-                                continue
-                            }
-                            if provider == .codex {
-                                // ">" stays readable: dark on the cloud or lit in the shades.
-                                for (x, y) in [(5, 4), (6, 5), (7, 6), (6, 7), (5, 8)] {
-                                    check("EG".contains(rows[y - up][x]), "\(what): > at \(x),\(y - up)")
-                                }
-                                // "_" and its run to the right are never covered.
-                                for x in 9...13 {
-                                    let cursorHere = look.cursor && (9 + look.cursorShift...11 + look.cursorShift).contains(x)
-                                    check(rows[8 - up][x] == (cursorHere ? "E" : "#"), "\(what): _ path at \(x),\(8 - up)")
-                                }
-                            } else {
-                                // Hands and the waving arm keep their pixels.
-                                if look.typing == .left { check(rows[6][0] == "#" && rows[6][1] == "#", "\(what): left hand") }
-                                if look.typing == .right { check(rows[6][14] == "#" && rows[6][15] == "#", "\(what): right hand") }
-                                if look.armUp { check(rows[5][15] == "#" && rows[6][14] == "#", "\(what): waving arm") }
-                                // Without shades the open eyes show; the monocle keeps the eye inside its rim.
-                                if eyewear != .sunglasses && !look.eyesClosed {
-                                    check(rows[6 - up][4] == "E" && rows[6 - up][11] == "E", "\(what): eyes")
-                                }
-                                // Shades: the eyes peek over them under the pointer.
-                                if eyewear == .sunglasses && lookUp { check(rows[4][4] == "E" && rows[4][11] == "E", "\(what): eyes over the shades") }
-                            }
-                            // Accessories stay off the z's of a long sleep.
-                            if name == "asleep" && !lookUp {
-                                for (y, row) in rows.enumerated() {
-                                    for (x, mark) in row.enumerated() where !"#ES.".contains(mark) {
-                                        let pixel = CGRect(x: CGFloat(x) * 4, y: SessionMascot.y(row: y, lift: 0, provider: provider), width: 4, height: 4)
-                                        check(!zeds.contains { $0.insetBy(dx: 0.5, dy: 0.5).intersects(pixel) }, "\(what): \(mark) at \(x),\(y) under a z")
-                                    }
-                                }
-                            }
-                        }
-                    }
+        let providers = [SessionProvider.claude, .codex]
+        for provider in providers {
+            var stills: [MascotAct: MascotPose] = [:]
+            for act in MascotMotion.all {
+                let clip = MascotMotion.clip(act, provider), what = "\(provider) \(act)"
+                check(clip.once == act.once && clip.cuts.allSatisfy { $0.hold > 0 } && clip.cuts.indices.contains(clip.still), "\(what): a sound clip")
+                check(clip.once || 48 % clip.ticks == 0, "\(what): \(clip.ticks) ticks fit the README loop")
+                check(clip.once || clip.cuts.count == 1 || clip.cuts.allSatisfy { $0.hold % 2 == 0 }, "\(what): a loop changes on even ticks")
+                // The budget: loops up to 6.25 pictures a second, a starving mascot under 2, short scenes up to 7.5, sleep none.
+                let limit: Double
+                switch act { case .sleep, .lost, .down: limit = 0; case .ask(2): limit = 2; default: limit = clip.once ? 7.5 : 6.25 }
+                check(clip.changesPerSecond <= limit + 0.001, "\(what): \(clip.changesPerSecond) pictures a second")
+                let still = clip.cuts[clip.still].pose
+                check(!stills.values.contains(still), "\(what): its still drawing is its own")
+                stills[act] = still
+                // Whatever it holds, the face shows: another expression changes the picture.
+                for cut in clip.cuts {
+                    var other = cut.pose
+                    other.eyes = other.eyes == .crossed ? .wide : .crossed; other.screen = other.screen == .crossed ? .wide : .crossed
+                    let wearer = MascotWearer(provider, outfit: SessionOutfit(headwear: .cap, eyewear: .none))
+                    let picture = Mascot.draw(wearer, cut.pose)
+                    // Hidden for a moment is fine while something passes: a page being turned, the flat first frame of a new tile.
+                    if cut.hold > 2 { check(difference(picture, Mascot.draw(wearer, other)) >= 6, "\(what): the face shows") }
+                    // The light in the tile's corner stays clear, 87...94 × 6...13 pt.
+                    guard !clip.once else { continue }
+                    for y in 3...6 { for x in 44...46 { check(picture[x, y] == 0, "\(what): \(x),\(y) is under the corner light") } }
+                    // So does the count of agents in the other corner, 6...24 × 6...16 pt with one digit.
+                    for y in 3...7 { for x in 3...12 { check(picture[x, y] == 0, "\(what): \(x),\(y) is under the count of agents") } }
                 }
             }
+            // The hat carries the session's colour, so it shows in every state with every outfit; so does the picture's own shape.
+            for headwear in SessionOutfit.Headwear.allCases {
+                for (act, pose) in stills {
+                    let picture = Mascot.draw(MascotWearer(provider, hat: 5, outfit: SessionOutfit(headwear: headwear, eyewear: .none)), pose)
+                    check(picture.pixels.filter { $0 & 0xFFFFFF == Mascot.hats[5] }.count >= 6, "\(provider) \(act): the \(headwear) shows its colour")
+                }
+            }
+            // Glasses change a face but leave an expression readable.
+            for eyewear in [SessionOutfit.Eyewear.sunglasses, .monocle] {
+                let wearer = MascotWearer(provider, outfit: SessionOutfit(headwear: .cap, eyewear: eyewear)), plain = MascotWearer(provider)
+                check(difference(Mascot.draw(wearer, MascotPose()), Mascot.draw(plain, MascotPose())) > 0, "\(provider): \(eyewear) show")
+                var wide = MascotPose(); wide.eyes = .wide; wide.screen = .wide
+                check(difference(Mascot.draw(wearer, MascotPose()), Mascot.draw(wearer, wide)) >= 6, "\(provider): wide eyes behind \(eyewear)")
+            }
+            // Under the pointer a sleeper opens its eyes.
+            let asleep = stills[.sleep(1)]!
+            check(asleep.lookingUp != asleep && asleep.lookingUp.eyes == .open && asleep.lookingUp.awake == 0, "\(provider) wakes under the pointer")
         }
+        // A window full of work is redrawn as often as one tile: whatever the phases, all loops change on the same ticks.
+        do {
+            let now: TimeInterval = 1_800_000_000
+            let loads: [(MascotAct, SessionProvider)] = [(.tool(.shell), .claude), (.tool(.read), .codex), (.think, .codex), (.ask(0), .claude), (.tool(.edit), .claude), (.tool(.web), .codex)]
+            let start = MotionClock.tick(at: now)
+            let changes = Set((0..<48).filter { step in
+                loads.enumerated().contains { i, load in
+                    let clip = MascotMotion.clip(load.0, load.1), tick = start + step + SessionStore.hat(for: "s\(i)", count: 24) * 2
+                    return clip.pose(at: tick) != clip.pose(at: tick - 1)
+                }
+            })
+            check(Double(changes.count) / (48 * MotionClock.tick) <= 6.25 + 0.001, "\(changes.count) redraws in 3.84 s")
+        }
+        // A clip: positions wrap in a loop, stay at the end of a scene.
+        let loop = MascotMotion.clip(.think, .claude), scene = MascotMotion.clip(.cheer, .claude)
+        check(loop.pose(at: 5) == loop.pose(at: 5 + loop.ticks) && loop.pose(at: -1) == loop.pose(at: loop.ticks - 1), "a loop wraps")
+        check(scene.pose(at: 10_000) == scene.cuts.last!.pose && scene.next(after: 10_000) == nil && scene.next(after: 0) == scene.cuts[0].hold, "a scene ends")
+        // Kept pictures: the same pose is the same image.
+        check(MascotCache.image(MascotWearer(.claude), MascotPose()) === MascotCache.image(MascotWearer(.claude), MascotPose()), "drawn once")
+
         // The context frame: 5 segments per side, clockwise from the top-left corner, clear of the rounded corners, 2 pt apart.
         let tile = CGSize(width: 100, height: 112)
         func ends(_ index: Int) -> (CGPoint, CGPoint) { SessionFrame.segment(index, in: tile, inset: 1) }

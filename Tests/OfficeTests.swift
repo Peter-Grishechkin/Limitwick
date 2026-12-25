@@ -163,7 +163,6 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String, line: UInt =
             office.update([worker], agents: [key("w"): 1], now: t0 + 6, animate: true)
             let walk = office.walkers[key("w")]!
             check(walk.place == .meeting(0) && walk.trip != nil && walk.trip!.points.first == OfficePlan.seat(office.desks[key("w")]!), "walks to the meeting from the desk")
-            check(office.busyUntil() == walk.trip!.end, "the clock knows when the walk ends")
             let helper = office.walkers[key("w") + "#0"]!
             check(helper.trip?.points.first == OfficePlan.meetingDoorPoint && helper.place == .meeting(1), "the helper comes in through the meeting room door")
             // The subagent finishes right after the walker sat down: it stays the pause before going back.
@@ -212,7 +211,7 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String, line: UInt =
             let moments = [key("r"): SessionMoment(kind: .finished, at: end)]
             office.update([s], moments: moments, now: end, animate: true)
             check(office.walkers[key("r")]?.place == desk && office.tray([s]).isEmpty, "first the jump at the desk")
-            office.update([s], moments: moments, now: end + SessionLook.finishing + 0.1, animate: true)
+            office.update([s], moments: moments, now: end + SessionLook.duration(.finished) + 0.1, animate: true)
             let carry = office.walkers[key("r")]!
             check(carry.place == .inbox(0) && carry.trip != nil, "then the report goes to the boss")
             office.update([s], now: carry.arrived + 0.5, animate: true)

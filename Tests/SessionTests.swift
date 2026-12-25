@@ -340,64 +340,51 @@ import Foundation
         fresh.tick(now: t0 + 60, alive: { _ in true })
         precondition(fresh.moments.isEmpty, "moments expire")
 
-        // Frames: working mascots move from their own phase; waiting waves, blinks and crawls; idle stands still.
+        // What a tile plays: thinking, a tool's scene, waiting, sleep; loops start from the session's own place.
         func look(_ s: Session, _ moment: SessionMoment? = nil, tool: SessionTool? = nil, at time: TimeInterval, motion: Bool = true) -> SessionLook {
             SessionLook.of(s, moment: moment, tool: tool, now: time, motion: motion)
         }
         let claudeWork = Session(provider: .claude, id: "p1", name: "P", state: .working, started: t0, turnStarted: t0, changed: t0)
-        let steps = (0..<4).map { look(claudeWork, at: t0 + Double($0) * SessionLook.tick + 0.01) }
-        precondition(Set(steps.map(\.lift)) == [0, 1] && steps.contains { $0.legs == .leftUp } && steps.contains { $0.legs == .rightUp })
-        precondition(steps.allSatisfy { $0.bold && $0.hint == .none && $0.light == .off && $0.awake == 1 })
-        precondition(look(claudeWork, at: t0, motion: false) == SessionLook(lift: 1, bold: true), "Reduce Motion: one standing pose")
-        let phased = (0..<20).map { "phase-\($0)" }
+        precondition(look(claudeWork, at: t0).act == .think && look(claudeWork, at: t0).bold && look(claudeWork, at: t0).light == .off)
+        precondition(look(claudeWork, at: t0, motion: false) == SessionLook(act: .think, bold: true), "Reduce Motion: one drawing")
+        let phased = (0..<60).map { "phase-\($0)" }
         var first = claudeWork, second = claudeWork
-        first.id = phased.first { SessionStore.hat(for: $0, count: 4) == 0 }!
-        second.id = phased.first { SessionStore.hat(for: $0, count: 4) == 1 }!
-        precondition(look(first, at: t0 + 0.01) != look(second, at: t0 + 0.01), "working mascots do not move in step")
+        first.id = phased.first { SessionStore.hat(for: $0, count: 24) == 0 }!
+        second.id = phased.first { SessionStore.hat(for: $0, count: 24) == 5 }!
+        precondition(look(first, at: t0).pose(.claude) != look(second, at: t0).pose(.claude), "working mascots do not move in step")
+        precondition((look(first, at: t0).tick! - look(second, at: t0).tick!) % 2 == 0, "but they change on the same ticks")
         var codexWork = claudeWork; codexWork.provider = .codex
-        let cursor = (0..<4).map { look(codexWork, at: t0 + Double($0) * SessionLook.tick + 0.01) }
-        precondition(cursor.filter(\.cursor).count == 2 && cursor.allSatisfy { $0.lift == 1 }, "the cursor blinks, the cloud does not bob")
 
+        // Waiting gets worse: the act follows the words under the mascot.
         let waitingTile = Session(provider: .claude, id: "p1", name: "P", state: .waiting, started: t0, turnStarted: t0, changed: t0)
-        let waits = stride(from: 0.0, to: 3.92, by: SessionLook.fastTick).map { look(waitingTile, at: t0 + $0 + 0.001) }
-        precondition(Set(waits.map(\.stripes)).count == 12 && Set(waits.map(\.light)) == [.waiting, .waitingDim])
-        var pause = 0, longest = 0
-        for frame in waits + waits { pause = frame.armUp ? 0 : pause + 1; longest = max(longest, pause) }
-        precondition(waits.filter(\.armUp).count >= 9 && longest >= 23, "three waves, then a pause of about two seconds")
-        precondition(look(waitingTile, at: t0, motion: false) == SessionLook(lift: 1, armUp: true, light: .waiting, bold: true), "Reduce Motion: a raised hand, a steady light, still stripes")
+        for (seconds, hunger, words) in [(1.0, 0, "feed me!"), (59, 0, "feed me!"), (61, 1, "hungry · 1m"), (299, 1, "hungry · 4m"), (301, 2, "starving · 5m"), (7200, 2, "starving · 2h")] {
+            let waiting = look(waitingTile, at: t0 + seconds)
+            precondition(waiting.act == .ask(hunger) && waiting.light == .waiting && waiting.bold, "\(seconds)")
+            precondition(SessionStore.status(waitingTile, now: t0 + seconds) == words, "\(seconds)")
+        }
+        precondition(look(waitingTile, at: t0 + 10).until == t0 + 60 && look(waitingTile, at: t0 + 100).until == t0 + 300 && look(waitingTile, at: t0 + 400).until == nil)
 
         var idleTile = Session(provider: .claude, id: "p1", name: "P", state: .idle, started: t0, turnStarted: t0, changed: t0)
-        precondition(look(idleTile, at: t0 + 600) == SessionLook(eyesClosed: true, awake: 0, hint: .sleep(1)))
-        precondition(look(idleTile, at: t0 + 600) == look(idleTile, at: t0 + 600.5), "idle stands still")
-        precondition(look(idleTile, at: t0 + 2 * 3600).hint == .sleep(2) && look(idleTile, at: t0 + 7 * 3600).hint == .sleep(3))
+        precondition(look(idleTile, at: t0 + 600).act == .sleep(1) && look(idleTile, at: t0 + 2 * 3600).act == .sleep(2) && look(idleTile, at: t0 + 7 * 3600).act == .sleep(3))
         idleTile.unseen = true
         precondition(look(idleTile, at: t0 + 600).light == .unseen && look(idleTile, at: t0 + 600).bold)
 
-        // Just finished: a jump and a check, then asleep in four colour steps; Codex blinks its cursor three times instead.
+        // Just finished: the cheer plays once from its start, then the tile sleeps with its green light.
         let done = SessionMoment(kind: .finished, at: t0)
-        precondition((0..<5).map { look(idleTile, done, at: t0 + Double($0) * SessionLook.fastTick + 0.001).lift } == [2, 3, 3, 2, 1])
-        let checked = look(idleTile, done, at: t0 + 1)
-        precondition(checked.hint == .check && checked.awake == 1 && !checked.eyesClosed && checked.light == .unseen)
-        precondition([2.41, 2.57, 2.73, 2.89].map { look(idleTile, done, at: t0 + $0).awake } == [0.75, 0.5, 0.25, 0])
-        precondition(look(idleTile, done, at: t0 + 2.9).eyesClosed && look(idleTile, done, at: t0 + 2.9).lift == 0)
-        precondition(look(idleTile, done, at: t0 + 3.1) == look(idleTile, at: t0 + 3.1), "after the moment the tile is plain idle")
-        precondition(look(idleTile, done, at: t0 + 0.1, motion: false) == look(idleTile, at: t0 + 0.1), "Reduce Motion skips moments")
-        var codexDone = idleTile; codexDone.provider = .codex
-        precondition(stride(from: 0.0, to: 0.96, by: 0.16).map { look(codexDone, done, at: t0 + $0 + 0.001).cursor } == [false, true, false, true, false, true])
-        precondition(look(codexDone, done, at: t0 + 0.05).lift == 1)
+        precondition(look(idleTile, done, at: t0).act == .cheer && look(idleTile, done, at: t0).tick == 0 && look(idleTile, done, at: t0 + 1).light == .unseen)
+        let cheer = SessionLook.duration(.finished)
+        precondition(look(idleTile, done, at: t0 + cheer - 0.1).act == .cheer && look(idleTile, done, at: t0 + cheer + 0.1) == look(idleTile, at: t0 + cheer + 0.1))
+        for provider in [SessionProvider.claude, .codex] {
+            for (scene, rest) in [(MascotAct.cheer, MascotAct.sleep(1)), (.faint, .down), (.stop, .sleep(1))] {
+                precondition(MascotMotion.clip(scene, provider).cuts.last!.pose == MascotMotion.clip(rest, provider).cuts[0].pose, "\(scene) ends in the drawing that stays")
+            }
+        }
+        precondition(look(idleTile, done, at: t0 + 0.1, motion: false) == look(idleTile, at: t0 + 0.1, motion: false), "Reduce Motion skips moments")
         precondition(look(claudeWork, done, at: t0 + 0.1) == look(claudeWork, at: t0 + 0.1), "a finished moment shows only on an idle tile")
         let born = SessionMoment(kind: .appeared, at: t0)
-        precondition((0..<5).map { look(claudeWork, born, at: t0 + Double($0) * SessionLook.fastTick + 0.001).reveal } == [0.2, 0.4, 0.6, 0.8, 1.0])
-        precondition(look(claudeWork, born, at: t0 + 0.5).reveal == 1)
+        precondition(look(claudeWork, born, at: t0 + 0.1).act == .arrive && look(claudeWork, born, at: t0 + 2).act == .think)
+        for kind in [SessionMoment.Kind.appeared, .finished, .toolFailed, .failed, .interrupted] { precondition(SessionLook.duration(kind) < SessionStore.fresh, "\(kind) fits its moment") }
 
-        // One clock: fast while a shown tile plays a moment, then as slow as the tiles allow; without motion always slow.
-        precondition(SessionLook.clock([idleTile], moments: [:], now: t0, motion: true) == (0, SessionLook.idleTick))
-        precondition(SessionLook.clock([idleTile, claudeWork], moments: [:], now: t0, motion: true).step == SessionLook.tick)
-        precondition(SessionLook.clock([claudeWork, waitingTile], moments: [:], now: t0, motion: true).step == SessionLook.waitTick)
-        precondition(SessionLook.clock([idleTile], moments: [idleTile.key: done], now: t0 + 1, motion: true).fastUntil == t0 + SessionLook.finishing)
-        precondition(SessionLook.clock([idleTile], moments: [idleTile.key: done], now: t0 + 4, motion: true).fastUntil == 0)
-        precondition(SessionLook.clock([idleTile], moments: ["claude:other": done], now: t0 + 1, motion: true).fastUntil == 0, "only shown tiles count")
-        precondition(SessionLook.clock([waitingTile], moments: [waitingTile.key: done], now: t0 + 1, motion: false) == (0, SessionLook.idleTick))
 
         // Tool calls: the last call started shows; calls close by ID; a new prompt, the end of a turn and silence clear them.
         let calls = SessionStore()
@@ -409,6 +396,13 @@ import Foundation
         precondition(calls.running[ck] == SessionTool(id: "b", kind: .edit) && calls.tools[ck]?.count == 2)
         calls.apply(event("PostToolUse", "t1", at: 3, tool: "b"), now: t0 + 3)
         precondition(calls.running[ck] == SessionTool(id: "a", kind: .shell), "the earlier call shows again")
+        calls.apply(event("PreToolUse", "t9", at: 3, tool: "z", category: "web"), now: t0 + 3)
+        calls.apply(event("PostToolUse", "t9", at: 3.2, tool: "z"), now: t0 + 3.2)
+        precondition(calls.running["claude:t9"] == SessionTool(id: "z", kind: .web, ended: t0 + 3.2) && calls.tools["claude:t9"] == nil, "a returned call is kept for its scene")
+        calls.apply(event("PreToolUse", "t9", at: 4, tool: "y", category: "plan"), now: t0 + 4)
+        precondition(calls.running["claude:t9"] == SessionTool(id: "y", kind: .plan), "a new call comes first")
+        calls.apply(event("Stop", "t9", at: 5), now: t0 + 5)
+        precondition(calls.running["claude:t9"] == nil)
         calls.apply(event("PostToolUseFailure", "t1", at: 4, tool: "a"), now: t0 + 4)
         precondition(calls.running[ck] == nil && calls.moments[ck] == SessionMoment(kind: .toolFailed, at: t0 + 4))
         calls.apply(event("PreToolUse", "t1", at: 5, tool: "c", category: "mcp__server"), now: t0 + 5)
@@ -478,55 +472,54 @@ import Foundation
         precondition(endOlder.sessions["codex:y"]?.finished == nil && !endOlder.markSeen(focused: ["codex:y": t0]) && endOlder.markSeen(focused: ["codex:y": t0 + 1]),
                      "a tile saved without a finish time compares the focus with its last change")
 
-        // A running tool: Claude types with alternating hands every 0.16 s and does not bob; Codex runs its cursor; the icon stays.
+        // A tool runs its scene; without a kind (older hook copies) it is just some tool. Reduce Motion keeps the scene as a picture.
         let edit = SessionTool(id: "a", kind: .edit)
-        let typing = (0..<4).map { look(claudeWork, tool: edit, at: t0 + Double($0) * SessionLook.waitTick + 0.01) }
-        precondition(Set(typing.map(\.typing)) == [.left, .right] && zip(typing, typing.dropFirst()).allSatisfy { $0.typing != $1.typing })
-        precondition(typing.allSatisfy { $0.lift == 1 && $0.legs == .both && $0.hint == .tool(.edit) && $0.bold })
-        precondition(look(claudeWork, tool: edit, at: t0, motion: false) == SessionLook(lift: 1, hint: .tool(.edit), bold: true), "Reduce Motion keeps the icon")
-        precondition(look(claudeWork, tool: SessionTool(id: "a", kind: nil), at: t0 + 0.01).hint == .none, "no kind, no icon")
-        let running = (0..<6).map { look(codexWork, tool: SessionTool(id: "a", kind: nil), at: t0 + Double($0) * SessionLook.waitTick + 0.01) }
-        let shifts = running.map(\.cursorShift)
-        precondition(Set(shifts) == [0, 1, 2] && running.allSatisfy { $0.cursor && $0.hint == .none }, "\(shifts)")
-        precondition(zip(shifts, shifts.dropFirst()).allSatisfy { $1 == ($0 + 1) % 3 }, "the cursor runs right and starts over")
-        // A tool error: a shake of four 0.08 s frames and "!" for a second, then back to the tool; only on a working tile.
+        precondition(look(claudeWork, tool: edit, at: t0).act == .tool(.edit) && look(claudeWork, tool: SessionTool(id: "a", kind: nil), at: t0).act == .tool(.other))
+        precondition(look(claudeWork, tool: edit, at: t0, motion: false) == SessionLook(act: .tool(.edit), bold: true))
+        // The scene lingers after a quick call, then the mascot thinks again; the look says when.
+        let quick = SessionTool(id: "a", kind: .read, ended: t0)
+        precondition(look(claudeWork, tool: quick, at: t0 + 1.9).act == .tool(.read) && look(claudeWork, tool: quick, at: t0 + 2.01).act == .think)
+        precondition(look(claudeWork, tool: quick, at: t0 + 1).until == t0 + SessionLook.linger)
+        // A tool error plays over the tool, then the scene goes on; only on a working tile.
         let oops = SessionMoment(kind: .toolFailed, at: t0)
-        precondition((0..<5).map { look(claudeWork, oops, tool: edit, at: t0 + Double($0) * SessionLook.fastTick + 0.001).shake } == [-1, 1, -1, 1, 0])
-        precondition(look(claudeWork, oops, tool: edit, at: t0 + 0.5).hint == .alert && look(claudeWork, oops, tool: edit, at: t0 + 1.01).hint == .tool(.edit))
-        precondition(look(claudeWork, oops, at: t0 + 1.01).hint == .none && look(claudeWork, oops, at: t0 + 0.1, motion: false) == look(claudeWork, at: t0 + 0.1, motion: false))
+        precondition(look(claudeWork, oops, tool: edit, at: t0 + 0.5).act == .startle && look(claudeWork, oops, tool: edit, at: t0 + 1.2).act == .tool(.edit))
+        precondition(look(claudeWork, oops, at: t0 + 0.1, motion: false) == look(claudeWork, at: t0 + 0.1, motion: false))
         precondition(look(idleTile, oops, at: t0 + 0.1) == look(idleTile, at: t0 + 0.1), "a tool error shows only while working")
 
-        // A failed turn: shake, then crossed eyes as the colour drains; red light until seen; no z.
+        // A failed turn: knocked over, red light until seen.
         var failedTile = Session(provider: .claude, id: "p1", name: "P", state: .idle, started: t0, turnStarted: t0, changed: t0)
         failedTile.outcome = .failed; failedTile.unseen = true
         let crash = SessionMoment(kind: .failed, at: t0)
-        precondition((0..<4).map { look(failedTile, crash, at: t0 + Double($0) * SessionLook.fastTick + 0.001).shake } == SessionLook.shakes)
-        precondition(!look(failedTile, crash, at: t0 + 0.1).crossed && look(failedTile, crash, at: t0 + 0.1).awake == 1)
-        precondition([0.33, 0.49, 0.65, 0.81].map { look(failedTile, crash, at: t0 + $0).awake } == [0.75, 0.5, 0.25, 0])
-        precondition(look(failedTile, crash, at: t0 + 0.33).crossed && look(failedTile, crash, at: t0 + 0.81).lift == 0)
+        precondition(look(failedTile, crash, at: t0 + 0.1).act == .faint)
         let failedRest = look(failedTile, at: t0 + 600)
-        precondition(failedRest == look(failedTile, crash, at: t0 + 600) && failedRest.crossed && failedRest.light == .failed && failedRest.hint == .none && failedRest.bold)
-        precondition(look(failedTile, crash, at: t0 + 0.1, motion: false) == look(failedTile, at: t0 + 0.1), "Reduce Motion skips the shake")
+        precondition(failedRest.act == .down && failedRest.light == .failed && failedRest.bold && look(failedTile, crash, at: t0 + 600).act == .down)
+        precondition(look(failedTile, crash, at: t0 + 0.1, motion: false) == look(failedTile, at: t0 + 0.1, motion: false), "Reduce Motion skips the fall")
         failedTile.unseen = nil
-        precondition(look(failedTile, at: t0 + 600).light == .off && look(failedTile, at: t0 + 600).crossed && !look(failedTile, at: t0 + 600).bold)
-        // Interrupted: like finished without the jump, the blinks and the check; then plain sleep.
+        precondition(look(failedTile, at: t0 + 600).light == .off && look(failedTile, at: t0 + 600).act == .down && !look(failedTile, at: t0 + 600).bold)
+        // Interrupted: its own scene without a check, then plain sleep. Lost: a question mark, no movement.
         var stopped = idleTile; stopped.provider = .codex; stopped.unseen = nil; stopped.outcome = .interrupted
         let halt = SessionMoment(kind: .interrupted, at: t0)
-        precondition(stride(from: 0.0, to: 2.4, by: 0.08).allSatisfy { let l = look(stopped, halt, at: t0 + $0 + 0.001); return l.lift == 1 && l.cursor && l.hint == .none && l.awake == 1 })
-        precondition([2.41, 2.57, 2.73, 2.89].map { look(stopped, halt, at: t0 + $0).awake } == [0.75, 0.5, 0.25, 0])
-        precondition(look(stopped, halt, at: t0 + 2.5).hint == .sleep(1) && look(stopped, halt, at: t0 + 3.1) == look(stopped, at: t0 + 3.1))
-        precondition(look(stopped, at: t0 + 600) == SessionLook(eyesClosed: true, awake: 0, hint: .sleep(1)))
-        // Lost: "?" instead of z, no movement.
+        precondition(look(stopped, halt, at: t0 + 1).act == .stop && look(stopped, halt, at: t0 + 3).act == .sleep(1))
         var lostTile = idleTile; lostTile.unseen = nil; lostTile.outcome = .lost
-        precondition(look(lostTile, at: t0 + 7 * 3600) == SessionLook(eyesClosed: true, awake: 0, hint: .question))
+        precondition(look(lostTile, at: t0 + 7 * 3600).act == .lost)
 
-        // The clock steps every 0.16 s while a shown tile runs a tool and stays fast while new moments play.
-        precondition(SessionLook.clock([claudeWork], moments: [:], running: [claudeWork.key: edit], now: t0, motion: true).step == SessionLook.waitTick)
-        precondition(SessionLook.clock([claudeWork], moments: [:], running: ["claude:other": edit], now: t0, motion: true).step == SessionLook.tick)
-        precondition(SessionLook.clock([claudeWork], moments: [claudeWork.key: oops], now: t0 + 0.5, motion: true).fastUntil == t0 + SessionLook.alertShown)
-        precondition(SessionLook.clock([failedTile], moments: [failedTile.key: crash], now: t0 + 0.5, motion: true).fastUntil == t0 + SessionLook.failing)
-        precondition(SessionLook.clock([stopped], moments: [stopped.key: halt], now: t0 + 0.5, motion: true).fastUntil == t0 + SessionLook.finishing)
-        precondition(SessionLook.clock([claudeWork], moments: [:], running: [claudeWork.key: edit], now: t0, motion: false) == (0, SessionLook.idleTick))
+        // What costs nothing: a tile at rest asks for no next picture; every other tells when it changes.
+        for resting in [idleTile, failedTile, stopped, lostTile] { precondition(look(resting, at: t0 + 600).next(resting.provider, now: t0 + 600) == nil, "\(resting.outcome as Any) rests") }
+        for (busy, tool) in [(claudeWork, nil), (codexWork, edit), (waitingTile, nil)] {
+            let hold = look(busy, tool: tool, at: t0).next(busy.provider, now: t0)
+            precondition(hold != nil && hold! > 0 && hold! <= 48, "\(hold as Any)")
+            precondition(look(busy, tool: tool, at: t0, motion: false).next(busy.provider, now: t0) == nil, "Reduce Motion stands still")
+        }
+        // The picture really stays until then and differs right after.
+        do {
+            var now = t0 + 0.04
+            for _ in 0..<40 {
+                let before = look(claudeWork, at: now), hold = before.next(.claude, now: now)!
+                precondition((0..<hold).allSatisfy { look(claudeWork, at: now + Double($0) * MotionClock.tick).pose(.claude) == before.pose(.claude) }, "stays \(hold) ticks")
+                now += Double(hold) * MotionClock.tick
+                precondition(look(claudeWork, at: now).pose(.claude) != before.pose(.claude), "then changes")
+            }
+        }
 
         // Hat colour depends only on the session ID.
         precondition(SessionStore.hat(for: id, count: 6) == SessionStore.hat(for: id, count: 6))
