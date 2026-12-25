@@ -29,5 +29,4 @@ build/widget-snapshot-development-tests
 
 swiftc -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$PWD/build/module-cache" Sources/MotionClock.swift Sources/Sessions.swift Sources/Mascot.swift Sources/MascotMotion.swift Sources/Activity.swift Tests/ActivityTests.swift -o build/activity-tests
 build/activity-tests
-build/activity-tests
 /usr/bin/python3 Tests/activity-hooks-tests.py

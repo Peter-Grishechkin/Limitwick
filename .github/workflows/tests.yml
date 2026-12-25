@@ -22,7 +22,6 @@ jobs:
       - uses: actions/checkout@v7
 
       # Only the downloaded Sparkle archive: build.sh checks its SHA-256.
-      # A cached Limitwick-Development.app would make run.sh skip build.sh and test stale code.
       - uses: actions/cache@v6
         with:
           path: build/sparkle-*
@@ -32,3 +31,7 @@ jobs:
       - run: swiftc --version
 
       - run: ./Tests/run.sh
+
+      # run.sh compiles only parts of the app. The release build adds -O and the update code left out of development.
+      - run: ./build.sh
+      - run: LIMITWICK_BUILD_CONFIGURATION=release ./build.sh
