@@ -2,6 +2,25 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
   <channel>
     <item>
+      <title>Limitwick 2.12.0</title>
+      <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- Every animation is redrawn from scratch: the menu bar icon, the mascots of the **Sessions** window and the people of the **Office**.
+- **Menu bar:** a small field of dots. Rings spread while the agent thinks, an arrow runs to the right while a tool works, a check is drawn dot by dot when the turn is done.
+- **Sessions:** every kind of tool has its own scene: writing code, a laptop, a book, a magnifying glass, a globe, a small helper, a checklist, a plug, gears. A session that waits for you calls with an empty bowl and a spoon, bangs on the bowl after a minute and lies flat after five. A finished turn jumps with confetti, a failed one falls over beside its hat.
+- **Office:** new employees, helpers and boss, a new walk, and the running tool in a bubble beside the head.
+- **Much less power.** With one session running a tool, the Sessions window now takes about 0.4% CPU instead of 9% ([#21](https://github.com/Peter-Grishechkin/Limitwick/issues/21)); an office where everyone is asleep takes 0.05% instead of 0.8% (MacBook Air M3). Nothing moves while nothing happens.
+- Fixed: a Sessions window closed while a session was working kept redrawing in the background.
+- The app is less than half its former size: 6.4 MB instead of 16 MB, because it no longer needs the Lottie library.&lt;/div&gt;</description>
+      <sparkle:version>2.12.0</sparkle:version>
+      <sparkle:shortVersionString>2.12.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <pubDate>Fri, 25 Dec 2026 13:13:42 +0000</pubDate>
+      <enclosure url="https://github.com/Peter-Grishechkin/Limitwick/releases/download/v2.12.0/Limitwick-2.12.0-macOS-Apple-Silicon.zip" sparkle:edSignature="cbqyEqU/Lka4pZt9WYiYEkjOvf23Trz0Lv9FA1o70AIa+zr/8OUpjhjz9QnObPSJTLPu7px9XFZKLL9rglBgDQ==" length="2178767" type="application/octet-stream" />
+      <link>https://github.com/Peter-Grishechkin/Limitwick/releases/tag/v2.12.0</link>
+      <sparkle:informationalUpdate>
+        <sparkle:belowVersion>2.0.0</sparkle:belowVersion>
+      </sparkle:informationalUpdate>
+    </item>
+    <item>
       <title>Limitwick 2.11.1</title>
       <description>&lt;h2&gt;Changes&lt;/h2&gt;&lt;div style="white-space: pre-wrap"&gt;- The activity icon in the menu bar uses much less power. It kept its spinner, terminal and checkmark animations, but now moves in the steps of the Sessions window (about six times a second, the checkmark twelve) instead of being redrawn at the display rate. The old icon kept WindowServer about 10 points of CPU busier for as long as any Claude or Codex session worked (MacBook Air M3, measured with the icon alone in the menu bar).
 - Every loop of the spinner and the terminal cursor shows the same frames, so the cursor blinks evenly. With **Reduce motion** the icon is still a still image.&lt;/div&gt;</description>
