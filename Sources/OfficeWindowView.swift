@@ -3,13 +3,13 @@ import QuartzCore
 
 /// The Office window: the frame from OfficeScene as Core Animation layers. Each image is a layer that keeps its id, so a frame only
 /// moves layers and swaps their pictures; nothing is redrawn as a whole and the GPU puts it together. While someone walks the view
-/// steps 30 times a second, otherwise as slowly as the Sessions window; covered or with Reduce Motion it draws only on changes.
+/// steps with every tick of the shared clock (12.5 a second), otherwise only when somebody's animation has its next picture;
+/// covered or with Reduce Motion it draws only on changes.
 final class OfficeWindowView: NSView {
     var scene = OfficeScene() { didSet { render(); schedule() } }
     /// False while other windows cover the whole window.
     var visible = true { didSet { if visible != oldValue { render(); schedule() } } }
     var hour = 12 { didSet { if hour != oldValue { room.contents = OfficeArt.room(hour: hour) } } }
-    var busyUntil: TimeInterval = 0
     var open: (Session) -> Void = { _ in }
     var markAllSeen: () -> Void = {}
     var hide: () -> Void = {}
@@ -19,7 +19,6 @@ final class OfficeWindowView: NSView {
     private var layers: [String: CALayer] = [:]
     private var pictures: [String: CGImage] = [:]
     private var last = OfficeFrame()
-    private var timer: Timer?
     private var hovered: String?
     private var pressed: String?
     private let tagText = NSTextField(labelWithString: "")
@@ -85,7 +84,7 @@ final class OfficeWindowView: NSView {
     /// Stops stepping when the window closes, so a hidden office costs nothing.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if window == nil { timer?.invalidate(); timer = nil } else { render(); schedule() }
+        if window == nil { MotionClock.shared.stop(self) } else { render(); schedule() }
     }
 
     // MARK: Frames
@@ -122,18 +121,16 @@ final class OfficeWindowView: NSView {
         empty.isHidden = !scene.sessions.isEmpty
         updateTag(now: now)
     }
-    /// The next frame: soon while someone walks or a moment plays, then at the step of the slowest thing that still moves.
+    /// Steps on the shared clock for as long as something in the room moves.
     private func schedule() {
-        timer?.invalidate(); timer = nil
+        MotionClock.shared.stop(self)
         // A hidden window keeps its view (orderOut), so check that it is on screen.
-        guard window?.isVisible == true, motion else { return }
-        let now = Date().timeIntervalSince1970
-        let clock = scene.clock(busyUntil: busyUntil, motion: true, now: now)
-        let delay = now < clock.fastUntil ? 1.0 / 30 : clock.step
-        let next = Timer(timeInterval: delay, repeats: false) { [weak self] _ in self?.render(); self?.schedule() }
-        // Common modes: people keep walking while a menu is open or the window is dragged.
-        RunLoop.main.add(next, forMode: .common)
-        timer = next
+        guard window?.isVisible == true, motion, let hold = scene.next(at: Date().timeIntervalSince1970) else { return }
+        MotionClock.shared.start(self, after: hold) { [weak self] in
+            guard let self = self, self.window?.isVisible == true, self.motion else { return nil }
+            self.render()
+            return self.scene.next(at: Date().timeIntervalSince1970)
+        }
     }
 
     // MARK: Pointer

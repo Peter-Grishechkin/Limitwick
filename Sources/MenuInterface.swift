@@ -149,6 +149,8 @@ extension AppDelegate {
     }
     func hideSessionsWindow() {
         sessionsWindow?.orderOut(nil)
+        // The hidden window keeps its view, and the view kept redrawing what ran when it closed.
+        sessionsHost.rootView.visible = false
         settings.sessionsVisible = false
         updateSessionUpkeep()
         updateMonitors()
@@ -274,7 +276,6 @@ extension AppDelegate {
         guard changed || !onlyIfChanged || hour != officeHour else { return }
         officeHour = hour
         officeView.hour = hour
-        officeView.busyUntil = officeDirector.busyUntil()
         officeView.visible = visible
         officeView.scene = OfficeScene(sessions: shown, departing: officeDirector.departing, walkers: officeDirector.walkers.values.sorted { $0.key < $1.key },
                                        desks: officeDirector.desks, tray: officeDirector.tray(shown), moments: sessionStore.moments,

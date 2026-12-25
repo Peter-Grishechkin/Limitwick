@@ -13,20 +13,7 @@ SPARKLE_VERSION="2.10.1"
 SPARKLE_DIR="$PWD/build/sparkle-$SPARKLE_VERSION"
 ARCHIVE="$SPARKLE_DIR/Sparkle-$SPARKLE_VERSION.tar.xz"
 SPARKLE_SHA256="1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
-LOTTIE_VERSION="4.5.2"
-LOTTIE_DIR="$PWD/build/lottie-$LOTTIE_VERSION"
-LOTTIE_ARCHIVE="$LOTTIE_DIR/Lottie.xcframework.zip"
-LOTTIE_SHA256="92206ff6af80373903767214ac16215838f6da11dedca789c0439299b46b6694"
 mkdir -p "$SPARKLE_DIR" "$PWD/build/module-cache"
-mkdir -p "$LOTTIE_DIR"
-if [ ! -f "$LOTTIE_ARCHIVE" ]; then
-    curl --fail --location --output "$LOTTIE_ARCHIVE.download" "https://github.com/airbnb/lottie-ios/releases/download/$LOTTIE_VERSION/Lottie.xcframework.zip"
-    mv "$LOTTIE_ARCHIVE.download" "$LOTTIE_ARCHIVE"
-fi
-echo "$LOTTIE_SHA256  $LOTTIE_ARCHIVE" | shasum -a 256 -c -
-if [ ! -d "$LOTTIE_DIR/Lottie.xcframework/macos-arm64_x86_64/Lottie.framework" ]; then
-    unzip -oq "$LOTTIE_ARCHIVE" 'Lottie.xcframework/macos-arm64_x86_64/*' -d "$LOTTIE_DIR"
-fi
 if [ ! -f "$ARCHIVE" ]; then
     curl --fail --location --output "$ARCHIVE.download" "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz"
     mv "$ARCHIVE.download" "$ARCHIVE"
@@ -53,11 +40,10 @@ if [ -n "${LIMITWICK_BUILD_NUMBER:-}" ]; then
     /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $LIMITWICK_BUILD_NUMBER" "$APP/Contents/Info.plist"
 fi
 ditto "$SPARKLE_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
-ditto "$LOTTIE_DIR/Lottie.xcframework/macos-arm64_x86_64/Lottie.framework" "$APP/Contents/Frameworks/Lottie.framework"
 ditto Resources/useAnimations "$APP/Contents/Resources/useAnimations"
 cp Resources/fonts/VT323-Regular.ttf "$APP/Contents/Resources/VT323-Regular.ttf"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-swiftc ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$PWD/build/module-cache" -F "$APP/Contents/Frameworks" -framework Sparkle -framework Lottie -Xlinker -rpath -Xlinker '@executable_path/../Frameworks' Sources/QuotaClient.swift Sources/ClaudeClient.swift Sources/P1Support.swift Sources/AppSettings.swift Sources/NoticeService.swift Sources/RefreshCoordinator.swift Sources/Activity.swift Sources/Themes.swift Sources/QuotaCard.swift Sources/Sessions.swift Sources/SessionGrid.swift Sources/Office.swift Sources/OfficeView.swift Sources/OfficeWindowView.swift Widget/SharedSnapshot.swift Sources/InterfaceViews.swift Sources/PanelInterface.swift Sources/ThemeInterface.swift Sources/SettingsInterface.swift Sources/MenuInterface.swift Sources/Limitwick.swift -o "$APP/Contents/MacOS/Limitwick"
+swiftc ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} -target "$(uname -m)-apple-macosx13.0" -module-cache-path "$PWD/build/module-cache" -F "$APP/Contents/Frameworks" -framework Sparkle -Xlinker -rpath -Xlinker '@executable_path/../Frameworks' Sources/QuotaClient.swift Sources/ClaudeClient.swift Sources/P1Support.swift Sources/AppSettings.swift Sources/NoticeService.swift Sources/RefreshCoordinator.swift Sources/MotionClock.swift Sources/Activity.swift Sources/Themes.swift Sources/QuotaCard.swift Sources/Sessions.swift Sources/Mascot.swift Sources/MascotMotion.swift Sources/OfficePeople.swift Sources/SessionGrid.swift Sources/Office.swift Sources/OfficeView.swift Sources/OfficeWindowView.swift Widget/SharedSnapshot.swift Sources/InterfaceViews.swift Sources/PanelInterface.swift Sources/ThemeInterface.swift Sources/SettingsInterface.swift Sources/MenuInterface.swift Sources/Limitwick.swift -o "$APP/Contents/MacOS/Limitwick"
 WIDGET="$APP/Contents/PlugIns/LimitwickWidget.appex"
 cp Widget/Info.plist "$WIDGET/Contents/Info.plist"
 cp Resources/fonts/VT323-Regular.ttf "$WIDGET/Contents/Resources/VT323-Regular.ttf"
@@ -69,7 +55,6 @@ fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")" "$WIDGET/Contents/Info.plist"
 swiftc ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} -target "$(uname -m)-apple-macosx14.0" -module-cache-path "$PWD/build/module-cache" -application-extension -parse-as-library -Xlinker -e -Xlinker _NSExtensionMain Sources/QuotaClient.swift Sources/P1Support.swift Sources/Themes.swift Sources/QuotaCard.swift Widget/SharedSnapshot.swift Widget/LimitwickWidget.swift -o "$WIDGET/Contents/MacOS/LimitwickWidget"
 codesign --force --sign - --entitlements "$WIDGET_ENTITLEMENTS" "$WIDGET"
-codesign --force --sign - "$APP/Contents/Frameworks/Lottie.framework"
 codesign --force --sign - --entitlements "$APP_ENTITLEMENTS" "$APP"
 # A release build shares bundle IDs with the installed app; unregister it so WidgetKit keeps using the installed copy.
 if [ "$CONFIGURATION" = release ]; then

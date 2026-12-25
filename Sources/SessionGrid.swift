@@ -2,12 +2,14 @@ import SwiftUI
 import AppKit
 
 // Sessions window: a grid of tiles with pixel mascots, one dark style for now (not themed).
-// What each tile shows at a given time comes from SessionLook (Sources/Sessions.swift); this file only draws it.
+// What each tile shows at a given time comes from SessionLook (Sources/Sessions.swift), the drawings from Mascot and MascotMotion.
+// SwiftUI lays out the tiles and their texts and is asked again only when a session changes; the mascots move on their own layers,
+// so a step swaps one small picture instead of building the whole grid anew.
 
 enum SessionGridLayout {
     static let columns = 4
     static let limits = [4, 8, 16]
-    // Wide enough for "done · 11m ago" in 10 pt monospaced type; tall enough for the 64 pt mascot frame,
+    // Wide enough for "done · 11m ago" in 10 pt monospaced type; tall enough for the 64 pt stage of the mascot,
     // a two-line name and the status.
     static let tile = CGSize(width: 100, height: 112)
     static let gap: CGFloat = 8
@@ -20,217 +22,6 @@ enum SessionGridLayout {
     }
 }
 
-enum SessionMascot {
-    // 16 × 12 pixels: # body, E face, S shade. Headwear and eyewear go on last (see dress).
-    static let claude = [
-        "................",
-        "................",
-        "................",
-        "................",
-        "..############..",
-        "..##E######E##..",
-        "..##E######E##..",
-        "################",
-        "..############..",
-        "..############..",
-        "...#.#....#.#...",
-        "...#.#....#.#...",
-    ]
-    /// The Codex cloud wears a terminal prompt ">_" for a face.
-    static let codex = [
-        "................",
-        "................",
-        ".......######...",
-        "...###.#######..",
-        "..###E#########.",
-        ".#####E#########",
-        ".######E########",
-        ".#####E#########",
-        ".####E###EEE####",
-        "..#############.",
-        "...SSSSSSSSSSS..",
-        "................",
-    ]
-    /// The mascot frame: 16 × 16 pixels of 4 pt.
-    static let frame = CGSize(width: 64, height: 64)
-    /// Where row `row` of the grid is drawn, in points from the top of the frame. Standing (lift 1), the tallest hat
-    /// starts 2 pixels below the top, so no mascot touches the edge of its tile; only the top of Claude's jump reaches it.
-    /// The Codex grid goes 2 rows lower, so its bump lines up with Claude's head (row 4) and both caps start on one line.
-    static func y(row: Int, lift: Int, provider: SessionProvider) -> CGFloat {
-        CGFloat(row + (provider == .codex ? 2 : 0) + 3 - lift) * 4
-    }
-    /// Beside the head, in the frame's points: the 5 × 5 icon slot (x 65–75, y 23–33, below the tile's corner light,
-    /// which ends 13 pt from the tile's top) and the z's, which rise up and away from the light.
-    static let slot = CGPoint(x: 65, y: 23)
-    static let zeds = [CGPoint(x: 66, y: 30), CGPoint(x: 60, y: 20), CGPoint(x: 54, y: 10)]
-
-    /// Hat colours tell sessions apart, for example two sessions in one folder.
-    static let hats: [UInt32] = [0x5AB0E8, 0x7BC86C, 0xE8E8E8, 0x8E7CE0, 0xF2C94C, 0xE86FA0]
-
-    /// An accessory: rows laid over the mascot from row `top` down. "." keeps the mascot's pixel, "-" clears it.
-    /// H hat colour, h its shade, K felt, k felt highlight, W white, B headphone band, L dark lens, g its glint,
-    /// l lens the Codex prompt shines through (E under it turns G), R gold rim.
-    struct Layer { var top: Int; var rows: [String] }
-
-    /// Claude's head starts on row 4, so its hats grow up from row 3.
-    /// The Codex cloud has no rows to spare: hats sit on its right bump (row 2) and may replace it.
-    static func headwear(_ kind: SessionOutfit.Headwear, _ provider: SessionProvider) -> Layer {
-        switch (kind, provider) {
-        case (.cap, .claude): return Layer(top: 2, rows: [
-            ".....HHHHHH.....",
-            "....HHHHHHHHHHH."])
-        case (.cap, .codex): return Layer(top: 0, rows: [
-            ".........HHH....",
-            "........HHHHH..."])
-        // A black top hat would vanish on the dark tile: a felt grey with a lit edge, and a band in the hat colour.
-        case (.topHat, .claude): return Layer(top: 0, rows: [
-            "......kKKK......",
-            "......kKKK......",
-            "......HHHH......",
-            "....KKKKKKKK...."])
-        case (.topHat, .codex): return Layer(top: 0, rows: [
-            "........kKKK....",
-            "........kKKK....",
-            ".......-HHHH-...",
-            "......KKKKKKKK.."])
-        case (.beanie, .claude): return Layer(top: 1, rows: [
-            ".......WW.......",
-            ".....HHHHHH.....",
-            "....hhhhhhhh...."])
-        case (.beanie, .codex): return Layer(top: 0, rows: [
-            "..........W.....",
-            "........HHHHH...",
-            ".......hhhhhh..."])
-        case (.crown, .claude): return Layer(top: 1, rows: [
-            ".....H.HH.H.....",
-            ".....HHHHHH.....",
-            ".....HHWWHH....."])
-        case (.crown, .codex): return Layer(top: 0, rows: [
-            "........H.H.H...",
-            "........HHWHH..."])
-        // Cups stop above row 6, where Claude's hands type and wave.
-        case (.headphones, .claude): return Layer(top: 2, rows: [
-            "....BBBBBBBB....",
-            "..BB........BB..",
-            ".HH..........HH.",
-            ".HH..........HH."])
-        case (.headphones, .codex): return Layer(top: 1, rows: [
-            ".....BBBBBBBB...",
-            "...BB........BB.",
-            "..B...........B.",
-            ".HH...........HH",
-            ".HH...........HH"])
-        }
-    }
-
-    /// Claude's eyes are 1 × 2 pixels at columns 4 and 11, rows 5–6.
-    /// The Codex ">" is its eye (columns 5–7, rows 4–8): shades show it through the left lens, the monocle rings it.
-    static func eyewear(_ kind: SessionOutfit.Eyewear, _ provider: SessionProvider) -> Layer? {
-        switch (kind, provider) {
-        case (.none, _): return nil
-        case (.sunglasses, .claude): return Layer(top: 5, rows: [
-            "..LgLLLLLLgLLL..",
-            "...LLL....LLL..."])
-        // The left lens is a little dark terminal with the ">" lit in it; the right one stops above the "_" and its run.
-        case (.sunglasses, .codex): return Layer(top: 4, rows: [
-            "....llllLLLLL...",
-            "....llll.LLLL...",
-            "....llll.LLLL...",
-            "....llll........",
-            "....llll........"])
-        case (.monocle, .claude): return Layer(top: 4, rows: [
-            "..........RRR...",
-            ".........R...R..",
-            ".........R...R..",
-            "..........RRR...",
-            ".............R.."])
-        case (.monocle, .codex): return Layer(top: 3, rows: [
-            ".....RRR........",
-            "....R...R.......",
-            "....R...R.......",
-            "....R...R.......",
-            "....R...R.......",
-            "....R...R.......",
-            ".....RRR........"])
-        }
-    }
-    // Hints beside the head, in 2 pt pixels.
-    static let check = ["....#", "...#.", "#.#..", ".#..."]
-    static let zed = ["####", "..#.", ".#..", "####"]
-    static let alert = ["..#..", "..#..", "..#..", ".....", "..#.."]
-    static let question = ["###..", "..#..", ".#...", ".....", ".#..."]
-    /// Tool icons, 5 × 5: pencil, prompt, eye, magnifier, globe, little mascot, list, plug, gear.
-    static let tools: [ToolKind: [String]] = [
-        .edit: ["...##", "..##.", ".##..", "##...", "#...."],
-        .shell: ["#....", ".#...", "#....", "..###", "....."],
-        .read: [".....", ".###.", "#.#.#", ".###.", "....."],
-        .search: ["###..", "#.#..", "###..", "...#.", "....#"],
-        .web: [".###.", "#.#.#", "#####", "#.#.#", ".###."],
-        .agent: [".###.", "#.#.#", "#####", ".#.#.", "....."],
-        .plan: ["#.###", ".....", "#.###", ".....", "#.###"],
-        .mcp: [".#.#.", ".#.#.", "#####", ".###.", "..#.."],
-        .other: [".#.#.", "#####", "##.##", "#####", ".#.#."],
-    ]
-
-    /// The mascot grid for one frame: legs, a waving or typing hand, closed or crossed eyes, the Codex cursor,
-    /// eyes that look up at the pointer, and what the mascot wears.
-    static func pose(_ provider: SessionProvider, look: SessionLook, lookUp: Bool, outfit: SessionOutfit = SessionOutfit()) -> [[Character]] {
-        var rows = (provider == .claude ? claude : codex).map(Array.init)
-        // A 3 × 3 cross of face pixels centred on (x, y), for the crossed eyes of a failed turn.
-        func cross(_ x: Int, _ y: Int) {
-            for dy in -1...1 { for dx in -1...1 { rows[y + dy][x + dx] = dx != 0 && dy != 0 || dx == 0 && dy == 0 ? "E" : "#" } }
-        }
-        if provider == .claude {
-            if look.legs == .leftUp { rows[11][3] = "."; rows[11][5] = "." }
-            if look.legs == .rightUp { rows[11][10] = "."; rows[11][12] = "." }
-            if look.armUp { rows[5][15] = "#"; rows[6][14] = "#"; rows[7][14] = "."; rows[7][15] = "." }
-            // Typing: the outer pixels of row 7 are the hands; one rises a pixel.
-            if look.typing == .left { rows[6][0] = "#"; rows[6][1] = "#"; rows[7][0] = "."; rows[7][1] = "." }
-            if look.typing == .right { rows[6][14] = "#"; rows[6][15] = "#"; rows[7][14] = "."; rows[7][15] = "." }
-            if look.crossed { cross(4, 5); cross(11, 5) } else if look.eyesClosed && !lookUp { rows[5][4] = "#"; rows[5][11] = "#" }
-        } else if look.crossed {
-            // ">x": the cursor becomes a cross.
-            for x in 9...11 { rows[8][x] = "#" }
-            cross(10, 7)
-        } else if !look.cursor || look.cursorShift > 0 {
-            for x in 9...11 { rows[8][x] = "#" }
-            if look.cursor { for x in 9...11 { rows[8][x + look.cursorShift] = "E" } }
-        }
-        if lookUp && !look.crossed {
-            let face = rows.indices.flatMap { y in rows[y].indices.filter { rows[y][$0] == "E" }.map { (x: $0, y: y) } }
-            for spot in face { rows[spot.y][spot.x] = "#" }
-            for spot in face where spot.y > 0 { rows[spot.y - 1][spot.x] = "E" }
-        }
-        // Accessories go on last, so the eye crosses and the closed eyes do not punch holes in them.
-        func put(_ layer: Layer, dy: Int = 0) {
-            for (i, row) in layer.rows.enumerated() where rows.indices.contains(layer.top + i + dy) {
-                let y = layer.top + i + dy
-                for (x, mark) in row.enumerated() where mark != "." {
-                    switch mark {
-                    case "-": rows[y][x] = "."
-                    case "l": rows[y][x] = rows[y][x] == "E" ? "G" : "L"
-                    default: rows[y][x] = mark
-                    }
-                }
-            }
-        }
-        put(headwear(outfit.headwear, provider))
-        // A failed turn knocks the eyewear off, so the crossed eyes and ">x" stay readable.
-        // Under the pointer Claude's eyes peek over the shades or look up inside the monocle;
-        // the Codex ">" is taller than the lens, so its eyewear moves up with it.
-        if !look.crossed, let glasses = eyewear(outfit.eyewear, provider) {
-            put(glasses, dy: lookUp && provider == .codex ? -1 : 0)
-        }
-        return rows
-    }
-    /// The order in which pixels show while a tile appears: a fixed scatter per session, 0..<1.
-    static func order(_ x: Int, _ y: Int, _ seed: Int) -> Double {
-        var hash = UInt32(truncatingIfNeeded: seed &* 31 &+ x &* 7919 &+ y &* 104_729)
-        hash ^= hash >> 13; hash = hash &* 0x5BD1_E995; hash ^= hash >> 15
-        return Double(hash % 1000) / 1000
-    }
-}
-
 extension Color {
     init(rgb: UInt32) { self.init(red: Double(rgb >> 16 & 0xFF) / 255, green: Double(rgb >> 8 & 0xFF) / 255, blue: Double(rgb & 0xFF) / 255) }
     static let sessionOrange = Color(rgb: 0xF0702E)
@@ -238,104 +29,102 @@ extension Color {
     static let sessionRed = Color(rgb: 0xEF4F4A)
 }
 
+/// A still picture of a mascot, for README images and for tiles drawn outside the window.
 struct SessionMascotView: View {
-    let provider: SessionProvider
-    let hat: Int
-    var outfit = SessionOutfit()
-    var look = SessionLook()
-    /// The pointer is over the tile: the eyes open and look up a pixel.
-    var lookUp = false
-    /// Scatters the pixels of an appearing tile differently for each session.
-    var seed = 0
+    let wearer: MascotWearer
+    let pose: MascotPose
     var body: some View {
-        let rows = SessionMascot.pose(provider, look: look, lookUp: lookUp, outfit: outfit)
-        Canvas { context, _ in
-            let pixel: CGFloat = 4
-            for (y, row) in rows.enumerated() {
-                let top = SessionMascot.y(row: y, lift: look.lift, provider: provider)
-                for (x, mark) in row.enumerated() where mark != "." {
-                    if look.reveal < 1 && SessionMascot.order(x, y, seed) >= look.reveal { continue }
-                    let rect = CGRect(x: CGFloat(x) * pixel, y: top, width: pixel, height: pixel)
-                    context.fill(Path(rect), with: .color(color(mark, awake: Self.dither[y % 2][x % 2] < look.awake)))
-                }
-            }
-        }
-        .frame(width: SessionMascot.frame.width, height: SessionMascot.frame.height)
-        .accessibilityHidden(true)
-    }
-    /// Falling asleep greys the body through a 2 × 2 dither, like a pixel screen, instead of blending into brown.
-    /// Accessories keep their colours, like the hat did.
-    private static let dither = [[0.125, 0.625], [0.875, 0.375]]
-    private func color(_ mark: Character, awake: Bool) -> Color {
-        Color(rgb: SessionMascot.rgb(mark, provider: provider, hat: hat, awake: awake))
+        Image(decorative: MascotCache.image(wearer, pose), scale: 1 / Mascot.scale).interpolation(.none)
+            .frame(width: SessionStage.size.width, height: SessionStage.size.height)
     }
 }
 
-extension SessionMascot {
-    /// The colour of one mascot pixel; the Office window draws the same mascots.
-    static func rgb(_ mark: Character, provider: SessionProvider, hat: Int, awake: Bool) -> UInt32 {
-        let hatColor = hats[hat % hats.count]
-        switch mark {
-        case "H": return hatColor
-        // The shade of the hat colour: three quarters of each channel.
-        case "h": return (hatColor >> 16 & 0xFF) * 3 / 4 << 16 | (hatColor >> 8 & 0xFF) * 3 / 4 << 8 | (hatColor & 0xFF) * 3 / 4
-        case "K": return 0x34373E
-        case "k": return 0x5A5F69
-        case "W": return 0xF4F5F7
-        case "B": return 0x737983
-        case "L": return 0x2E3340
-        case "g": return 0x7A8496
-        case "G": return 0xEEF2F8
-        case "R": return 0xE8B43C
-        case "E": return 0x1C1A19
-        case "S": return provider == .codex ? (awake ? 0xB8C6DA : 0x6B737A) : (awake ? 0xC9531C : 0x7E878D)
-        default: return provider == .claude ? (awake ? 0xF0702E : 0xA3ACB2) : (awake ? 0xEEF2F8 : 0x8E979E)
+/// The stage of a tile: one layer whose picture the shared clock swaps when the animation says so. Nothing else is drawn again,
+/// and between two pictures the app does nothing.
+final class SessionStage: NSView {
+    static let size = CGSize(width: CGFloat(Mascot.width) * Mascot.scale, height: CGFloat(Mascot.height) * Mascot.scale)
+    struct Scene: Equatable {
+        var session: Session
+        var moment: SessionMoment?
+        var tool: SessionTool?
+        var motion: Bool
+        /// The pointer is over the tile: the eyes open and look up.
+        var lookUp: Bool
+        /// What the tile shows by now: a sleeper gets another z after an hour without any event.
+        var act: MascotAct
+    }
+    private var scene: Scene?
+    private var shown: MascotPose?
+    private var wearer: MascotWearer?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.magnificationFilter = .nearest
+        layer?.minificationFilter = .nearest
+        layer?.contentsGravity = .resize
+        // Only `step` puts pictures here; AppKit must not ask for them again.
+        layerContentsRedrawPolicy = .never
+        setAccessibilityElement(false)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+    /// Clicks belong to the tile's button.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() {}
+
+    func show(_ next: Scene) {
+        guard next != scene else { return }
+        scene = next
+        run()
+    }
+    /// Stops when the window closes and goes on when it opens again.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil { MotionClock.shared.stop(self) } else { run() }
+    }
+    private func run() {
+        MotionClock.shared.stop(self)
+        guard window != nil, let hold = step() else { return }
+        MotionClock.shared.start(self, after: hold) { [weak self] in self?.step() }
+    }
+    /// Shows the drawing for now and returns how long it stays; nil when nothing moves.
+    private func step() -> Int? {
+        guard let scene = scene else { return nil }
+        let now = Date().timeIntervalSince1970
+        let look = SessionLook.of(scene.session, moment: scene.moment, tool: scene.tool, now: now, motion: scene.motion)
+        var pose = look.pose(scene.session.provider)
+        if scene.lookUp { pose = pose.lookingUp }
+        let wearer = MascotWearer(scene.session)
+        if pose != shown || wearer != self.wearer {
+            shown = pose; self.wearer = wearer
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            layer?.contents = MascotCache.image(wearer, pose)
+            CATransaction.commit()
         }
+        return look.next(scene.session.provider, now: now)
     }
 }
-
-extension GraphicsContext {
-    /// A pixel icon, 2 pt per pixel.
-    func sprite(_ rows: [String], at x: CGFloat, _ y: CGFloat, _ color: Color) {
-        for (dy, row) in rows.enumerated() {
-            for (dx, mark) in row.enumerated() where mark != "." {
-                fill(Path(CGRect(x: x + CGFloat(dx) * 2, y: y + CGFloat(dy) * 2, width: 2, height: 2)), with: .color(color))
-            }
-        }
-    }
-}
-
-/// Beside the mascot's head: the running tool, "!" after a tool error, a check right after a turn, z's while asleep, "?" when it went silent.
-/// Drawn in the mascot frame's points, right of the head and below the corner light (SessionMascot.slot and .zeds).
-private struct SessionHintView: View {
-    let hint: SessionLook.Hint
-    var body: some View {
-        let slot = SessionMascot.slot
-        Canvas { context, _ in
-            switch hint {
-            case .none: break
-            case .check: context.sprite(SessionMascot.check, at: slot.x, slot.y, .sessionGreen)
-            case .tool(let kind): context.sprite(SessionMascot.tools[kind] ?? [], at: slot.x, slot.y, Color(rgb: 0xB4B9C0))
-            case .alert: context.sprite(SessionMascot.alert, at: slot.x, slot.y, .sessionRed)
-            case .question: context.sprite(SessionMascot.question, at: slot.x, slot.y, Color(rgb: 0x5D6269))
-            case .sleep(let depth):
-                // One z under an hour, two under six hours, three after that.
-                for spot in SessionMascot.zeds.prefix(depth) { context.sprite(SessionMascot.zed, at: spot.x, spot.y, Color(rgb: 0x5D6269)) }
-            }
-        }
-        .frame(width: 80, height: 40)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
+private struct SessionStageView: NSViewRepresentable {
+    let scene: SessionStage.Scene
+    func makeNSView(context: Context) -> SessionStage { SessionStage(frame: CGRect(origin: .zero, size: SessionStage.size)) }
+    func updateNSView(_ view: SessionStage, context: Context) { view.show(scene) }
 }
 
 /// In the top-left corner: how many subagents and nested runs work for the session, also after its own turn is done.
 private struct SessionAgentsView: View {
     let count: Int
+    private static let icon = [".###.", "#.#.#", "#####", ".#.#."]
     var body: some View {
         HStack(spacing: 2) {
-            Canvas { context, _ in context.sprite(SessionMascot.tools[.agent] ?? [], at: 0, 0, .sessionOrange) }
-                .frame(width: 10, height: 10)
+            Canvas { context, _ in
+                for (y, row) in Self.icon.enumerated() {
+                    for (x, mark) in row.enumerated() where mark == "#" {
+                        context.fill(Path(CGRect(x: x * 2, y: y * 2 + 1, width: 2, height: 2)), with: .color(.sessionOrange))
+                    }
+                }
+            }
+            .frame(width: 10, height: 10)
             Text("\(count)").font(.system(size: 10, weight: .semibold, design: .monospaced)).foregroundColor(.sessionOrange)
         }
         .frame(height: 10)
@@ -394,22 +183,12 @@ struct SessionFrame: View {
 
 private struct SessionTileBackground: View {
     let waiting: Bool
-    /// Moves the stripes sideways one step at a time, like hazard tape.
-    var stripes = 0
     var body: some View {
         if waiting {
-            // Diagonal stripes mark a session that waits for you.
-            Canvas { context, size in
-                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(rgb: 0x1F1510)))
-                var x = -size.height - 12 + CGFloat(stripes)
-                while x < size.width {
-                    var stripe = Path()
-                    stripe.move(to: CGPoint(x: x, y: size.height)); stripe.addLine(to: CGPoint(x: x + size.height, y: 0))
-                    context.stroke(stripe, with: .color(Color(rgb: 0x33200F)), lineWidth: 6)
-                    x += 12
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+            // A warm lamp over a session that waits for you; the light stands still, the mascot does the calling.
+            RoundedRectangle(cornerRadius: 4).fill(Color(rgb: 0x24170F))
+                .overlay(RoundedRectangle(cornerRadius: 4)
+                    .fill(RadialGradient(colors: [Color(rgb: 0x7A3D17), Color(rgb: 0x7A3D17).opacity(0)], center: UnitPoint(x: 0.5, y: 0.28), startRadius: 0, endRadius: 70)))
         } else {
             RoundedRectangle(cornerRadius: 4).fill(Color(rgb: 0x18191C))
         }
@@ -419,18 +198,23 @@ private struct SessionTileBackground: View {
 struct SessionTileView: View {
     let session: Session
     let now: TimeInterval
-    var look = SessionLook()
+    var moment: SessionMoment? = nil
+    var tool: SessionTool? = nil
     var agents = 0
+    var motion = true
     var hovered = false
-    var lookUp = false
     var flash = false
+    /// In the window the mascot moves by itself; elsewhere the tile is a picture of the time `now`.
+    var live = false
     var body: some View {
+        let look = SessionLook.of(session, moment: moment, tool: tool, now: now, motion: motion)
         VStack(spacing: 3) {
-            SessionMascotView(provider: session.provider, hat: SessionStore.hat(for: session.id, count: SessionMascot.hats.count),
-                              outfit: SessionOutfit.of(session.id), look: look, lookUp: lookUp, seed: SessionStore.hat(for: session.id, count: 997))
-                // The shake moves the mascot as a whole, so pixels at its edge are not cut off; the hint stays put.
-                .offset(x: CGFloat(look.shake) * 4)
-                .overlay(alignment: .topLeading) { SessionHintView(hint: look.hint) }
+            Group {
+                if live { SessionStageView(scene: SessionStage.Scene(session: session, moment: moment, tool: tool, motion: motion, lookUp: hovered && motion, act: look.act)) }
+                else { SessionMascotView(wearer: MascotWearer(session), pose: look.pose(session.provider)) }
+            }
+            .frame(width: SessionStage.size.width, height: SessionStage.size.height)
+            .accessibilityHidden(true)
             // A Claude app title takes two lines: sessions in one folder differ only by it.
             // Every name keeps room for two lines, so mascots in a row stay level.
             Text(session.title ?? session.name)
@@ -439,17 +223,18 @@ struct SessionTileView: View {
                 .lineLimit(session.title == nil ? 1 : 2).truncationMode(.tail)
                 .multilineTextAlignment(.center)
                 .frame(height: 28)
+                .padding(.horizontal, 4)
             Text(SessionStore.status(session, now: now))
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundColor(session.state == .waiting ? .sessionOrange : Color(rgb: 0x7D828A))
                 .lineLimit(1)
+                .padding(.horizontal, 4)
         }
-        .padding(.horizontal, 4)
         .frame(width: SessionGridLayout.tile.width, height: SessionGridLayout.tile.height)
-        .background(SessionTileBackground(waiting: session.state == .waiting, stripes: look.stripes))
-        .overlay(SessionFrame(lit: look.context, on: lit, track: border))
+        .background(SessionTileBackground(waiting: session.state == .waiting))
+        .overlay(SessionFrame(lit: look.context, on: lit, track: border(look)))
         .overlay(alignment: .topTrailing) {
-            RoundedRectangle(cornerRadius: 1.5).fill(light).frame(width: 7, height: 7).padding(6)
+            RoundedRectangle(cornerRadius: 1.5).fill(light(look)).frame(width: 7, height: 7).padding(6)
         }
         .overlay(alignment: .topLeading) {
             if agents > 0 { SessionAgentsView(count: agents).padding(6) }
@@ -457,7 +242,7 @@ struct SessionTileView: View {
     }
     /// The frame, or its track when the context is known: white for a moment on click, orange while the session waits for you
     /// (dim under lit segments, so the fill still shows), lighter under the pointer.
-    private var border: Color {
+    private func border(_ look: SessionLook) -> Color {
         if flash { return Color(rgb: 0xE6E8EB) }
         if session.state == .waiting { return look.context == nil ? .sessionOrange : Color(rgb: 0x6A3417) }
         return hovered ? Color(rgb: 0x4A4E54) : Color(rgb: 0x2A2C30)
@@ -467,10 +252,9 @@ struct SessionTileView: View {
         if flash { return Color(rgb: 0xE6E8EB) }
         return session.state == .idle ? Color(rgb: 0x7D828A) : .sessionOrange
     }
-    private var light: Color {
+    private func light(_ look: SessionLook) -> Color {
         switch look.light {
         case .waiting: return .sessionOrange
-        case .waitingDim: return Color(rgb: 0x6A3417)
         case .unseen: return .sessionGreen
         case .failed: return .sessionRed
         case .off: return Color(rgb: 0x3A3D42)
@@ -482,7 +266,8 @@ struct SessionTileView: View {
 private struct SessionTileButton: View {
     let session: Session
     let now: TimeInterval
-    let look: SessionLook
+    let moment: SessionMoment?
+    let tool: SessionTool?
     let agents: Int
     let motion: Bool
     let open: (Session) -> Void
@@ -496,7 +281,8 @@ private struct SessionTileButton: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { flash.wrappedValue = false }
             open(session)
         } label: {
-            SessionTileView(session: session, now: now, look: look, agents: agents, hovered: hovered.wrappedValue, lookUp: hovered.wrappedValue && motion, flash: flash.wrappedValue)
+            SessionTileView(session: session, now: now, moment: moment, tool: tool, agents: agents, motion: motion,
+                            hovered: hovered.wrappedValue, flash: flash.wrappedValue, live: true)
         }
         .buttonStyle(SessionPressStyle())
         .onHover { hovered.wrappedValue = $0 }
@@ -527,23 +313,6 @@ final class SessionsHostingView: NSHostingView<SessionGridView> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-/// One clock for all tiles: 0.08 s steps while a moment plays, then the step SessionLook.clock picked.
-/// The Office window steps faster while someone walks.
-struct SessionClock: TimelineSchedule {
-    var fastUntil: TimeInterval
-    var step: TimeInterval
-    var fast: TimeInterval = SessionLook.fastTick
-    func entries(from startDate: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
-        var next = startDate
-        let fastUntil = fastUntil, step = step, fast = fast
-        return AnyIterator {
-            let current = next
-            next = current.addingTimeInterval(current.timeIntervalSince1970 < fastUntil ? fast : step)
-            return current
-        }
-    }
-}
-
 struct SessionGridView: View {
     var sessions: [Session]
     var moments: [String: SessionMoment] = [:]
@@ -552,24 +321,24 @@ struct SessionGridView: View {
     /// How many subagents and nested runs work for each tile, from SessionStore.agents.
     var agents: [String: Int] = [:]
     var limit = 16
-    /// False while other windows cover the whole window: nothing moves and the clock keeps its idle step.
+    /// False while other windows cover the whole window: nothing moves.
     var visible = true
     var open: (Session) -> Void = { _ in }
     var markAllSeen: () -> Void = {}
     var hide: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    static let wordsStep: TimeInterval = 10
     var body: some View {
         let shown = Array(sessions.prefix(limit))
         let motion = !reduceMotion && visible
-        let clock = SessionLook.clock(shown, moments: moments, running: running, now: Date().timeIntervalSince1970, motion: motion)
-        TimelineView(SessionClock(fastUntil: clock.fastUntil, step: clock.step)) { context in
+        // The clock is only for the words under the mascots, which count minutes.
+        TimelineView(.periodic(from: Date(), by: Self.wordsStep)) { context in
             let now = context.date.timeIntervalSince1970
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(SessionGridLayout.tile.width), spacing: SessionGridLayout.gap), count: SessionGridLayout.columns),
                       alignment: .leading, spacing: SessionGridLayout.gap) {
                 ForEach(shown, id: \.key) { session in
                     let count = agents[session.key] ?? 0
-                    SessionTileButton(session: session, now: now,
-                                      look: SessionLook.of(session, moment: moments[session.key], tool: running[session.key], now: now, motion: motion),
+                    SessionTileButton(session: session, now: now, moment: moments[session.key], tool: running[session.key],
                                       agents: count, motion: motion, open: open)
                         .help(SessionStore.tooltip(session, agents: count))
                         .accessibilityLabel(SessionStore.spokenLabel(session, agents: count, now: now))
